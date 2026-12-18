@@ -54,3 +54,13 @@ test('reject invalid files', () => {
   assert.throws(() => decodeWorkflow('{'), /valid FlowForge/)
   assert.throws(() => decodeWorkflow('{"format":"flowforge/2"}'), /version/)
 })
+
+import { searchRows } from '../src/model.ts'
+
+test('search looks past the first page and preserves original row numbers', () => {
+  const rows = Array.from({ length: 60 }, (_, i) => ['Company', 'Role ' + i])
+  assert.deepEqual(searchRows(rows, ' ROLE 59 '), [{ number: 60, cells: rows[59] }])
+  assert.equal(searchRows(rows, ' ').length, 60)
+  assert.deepEqual(searchRows(rows, '.*'), [])
+  assert.equal(searchRows(rows, 'company').length, 60)
+})

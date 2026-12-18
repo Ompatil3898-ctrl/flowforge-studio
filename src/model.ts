@@ -268,3 +268,13 @@ export function decodeWorkflow(raw: string): Graph {
   if (file?.format !== 'flowforge/1') throw Error('Unsupported workflow file version.')
   return cleanGraph(file.graph)
 }
+
+// Retain source positions so a result can be located after clearing the search.
+export function searchRows(rows: string[][], query: string) {
+  const term = query.trim().toLowerCase()
+  return rows.flatMap((cells, index) =>
+    !term || cells.some((cell) => cell.toLowerCase().includes(term))
+      ? [{ cells, number: index + 1 }]
+      : [],
+  )
+}

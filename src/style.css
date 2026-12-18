@@ -1104,3 +1104,22 @@ tr:hover td {
     width: 28px;
   }
 }
+.row-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px 4px 20px;
+  color: #b9b5cf;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.row-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 5px;
+  color: #f3f2ff;
+  background: var(--frame);
+}
+.preview-bar .ico[aria-pressed="true"] {color: var(--violet); background: #30274c}
+.preview:has(.row-search) {min-height: min(45dvh, 245px)}

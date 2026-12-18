@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ChevronDown,
   ChevronUp,
@@ -10,8 +10,10 @@ import {
   ArrowLeft,
   Upload,
   FolderOpen,
+  Search,
+  X,
 } from 'lucide-react'
-import { type Graph, type Sheet, type Run, download } from './model'
+import { type Graph, type Sheet, type Run, download, searchRows } from './model'
 type Props = {
   graph: Graph
   sheet: Sheet | null
@@ -22,16 +24,24 @@ type Props = {
   busy: boolean
 }
 export default function Preview({ graph, sheet, run, tab, change, upload, busy }: Props) {
+  const [query, setQuery] = useState<string | null>(null)
   const [page, setPage] = useState(0)
   const [expanded, setExpanded] = useState(false)
   useEffect(() => {
     setPage(0)
+    setQuery(null)
   }, [sheet, run, tab])
   const title = (id: string) => graph.steps.find((n) => n.id === id)?.name || 'Output'
   const current = run?.results.find((r) => r.id === tab)
   const rows = current?.rows ?? sheet?.rows ?? []
   const log = tab === 'trace' && run
-  const pages = Math.ceil(rows.length / 25)
+  const matches = useMemo(() => searchRows(rows, query ?? ''), [rows, query])
+  const pages = Math.ceil(matches.length / 25)
+  const filtering = Boolean(query?.trim())
+  function search(value: string | null) {
+    setPage(0)
+    setQuery(value)
+  }
   return (
     <section className={'preview ' + (expanded ? 'expanded' : '') + (tab === '' ? ' collapsed' : '')}>
       <div className="preview-bar">
@@ -57,14 +67,31 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
           )}
         </div>
         <div className="flex items-center gap-1">
+          {sheet && tab && !log && (
+            <button
+              className="ico"
+              title="Search rows"
+              aria-pressed={query !== null}
+              onClick={() => search(query === null ? '' : null)}
+            >
+              <Search />
+            </button>
+          )}
           {current && sheet ? (
             <button
               className="subtle"
-              title="Download CSV"
-              onClick={() => download(sheet.columns, rows, title(current.id))}
+              title={filtering ? 'Download matching rows' : 'Download CSV'}
+              disabled={!matches.length && filtering}
+              onClick={() =>
+                download(
+                  sheet.columns,
+                  matches.map((m) => m.cells),
+                  title(current.id) + (filtering ? '-matches' : ''),
+                )
+              }
             >
               <Download />
-              <span>Export CSV</span>
+              <span>{filtering ? 'Export matches' : 'Export CSV'}</span>
             </button>
           ) : (
             !log && (
@@ -95,8 +122,34 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
           </button>
         </div>
       </div>
+      {query !== null && !log && sheet && tab && (
+        <div className="row-search">
+          <Search size={14} />
+          <input
+            autoFocus
+            type="search"
+            aria-label="Search all columns"
+            placeholder="Search all columns"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                search(null)
+              }
+            }}
+          />
+          <span role="status">
+            {matches.length} of {rows.length}
+          </span>
+          <button className="ico" title="Close search" onClick={() => search(null)}>
+            <X />
+          </button>
+        </div>
+      )}
       {tab && (
-        <div key={tab + page} className="table-scroll">
+        <div key={JSON.stringify([tab, page, query])} className="table-scroll">
           {log ? (
             <table>
               <thead>
@@ -145,9 +198,9 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
                 </tr>
               </thead>
               <tbody>
-                {rows.slice(page * 25, page * 25 + 25).map((r, i) => (
-                  <tr key={i}>
-                    <td className="num">{page * 25 + i + 1}</td>
+                {matches.slice(page * 25, page * 25 + 25).map(({ cells: r, number }) => (
+                  <tr key={number}>
+                    <td className="num">{number}</td>
                     {r.map((c, j) => (
                       <td key={j} title={c}>
                         {c || '—'}
@@ -155,9 +208,11 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
                     ))}
                   </tr>
                 ))}
-                {!rows.length && (
+                {!matches.length && (
                   <tr>
-                    <td colSpan={sheet.columns.length + 1}>No rows reached this output.</td>
+                    <td colSpan={sheet.columns.length + 1}>
+                      {filtering ? 'No matching rows.' : 'No rows reached this output.'}
+                    </td>
                   </tr>
                 )}
               </tbody>

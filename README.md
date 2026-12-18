@@ -13,6 +13,10 @@ Build a branching CSV workflow on a canvas, run it, and download the rows that r
 
 You can also start a new workflow in Templates. Upload a CSV with a header row, add a node, and connect the output port to an input port. On a phone, tap the two ports in order. Click a wire to disconnect it. Use the fit button to bring the entire graph into view.
 
+## Search a result
+
+Open **Search rows** on an input or output tab. Search checks all columns across every page and keeps the original row numbers for that tab. The output toolbar exports just the matches while a query is active. Escape clears the search. Node counts and the underlying workflow stay unchanged.
+
 ## Move a workflow between devices
 
 Open **Templates → Export workflow** to save a versioned JSON file, including unfinished branches. On another device, use **Templates → Import workflow**. Sample workflows reopen with synthetic data. Reopen your own CSV separately for custom workflows.

@@ -41,6 +41,18 @@ def middle_of_wire(p):
 def desktop(browser):
     p = visit(browser)
     run(p, ["5", "3"])
+    p.get_by_title("Search rows").click()
+    search = p.get_by_label("Search all columns")
+    search.fill("  devops ")
+    expect(p.locator("tbody .num")).to_have_text("3")
+    with p.expect_download() as filtered:
+        p.get_by_title("Download matching rows").click()
+    records = Path(filtered.value.path()).read_text(encoding="utf-8-sig").splitlines()
+    assert len(records) == 2 and "Juniper Works" in records[1]
+    search.fill("no-such-listing")
+    expect(p.get_by_title("Download matching rows")).to_be_disabled()
+    search.press("Escape")
+    expect(p.locator("tbody tr")).to_have_count(5)
     p.locator(".tabs button").filter(has_text="Review later").click()
     with p.expect_download() as event:
         p.get_by_title("Download CSV").click()
