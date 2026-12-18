@@ -167,6 +167,30 @@ def workspace(browser, phone=False):
     print(("Phone" if phone else "Desktop") + " workspace passed: snapshots, search, refresh, history, undo and deletion.")
 
 
+def ml_split(browser, phone=False):
+    page = visit(browser, phone=phone)
+    page.get_by_title("Templates", exact=True).click()
+    page.get_by_text("Delivery time clusters", exact=True).click()
+    run(page, ["3", "5"])
+    expect(page.locator("tbody tr td:nth-child(2)")).to_have_text(["PK-12", "PK-14", "PK-16"])
+    page.get_by_role("button", name="Run log").click()
+    expect(page.locator("tbody")).to_contain_text("High ≥ 39 (3) · Low ≤ 17 (5)")
+    if phone:
+        page.locator('[data-id="rule"] .block-title').tap()
+    expect(page.locator(".path.yes")).to_contain_text("From 39")
+    page.get_by_label("Column", exact=True).select_option(label="Zone")
+    if phone:
+        page.get_by_title("Close inspector").tap()
+    page.get_by_title("Run workflow (Ctrl Enter)").click()
+    expect(page.locator(".inline-error")).to_contain_text("non-numeric")
+    page.get_by_label("Column", exact=True).select_option(label="Minutes")
+    page.reload()
+    expect(page.get_by_title("Rename workflow")).to_have_text("Delivery time clusters")
+    run(page, ["3", "5"])
+    page.close()
+    print(("Phone" if phone else "Desktop") + " ML split passed: counts, boundaries, validation, reload.")
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROME_BIN") or None)
@@ -174,4 +198,6 @@ if __name__ == "__main__":
         phone(browser)
         workspace(browser)
         workspace(browser, phone=True)
+        ml_split(browser)
+        ml_split(browser, phone=True)
         browser.close()

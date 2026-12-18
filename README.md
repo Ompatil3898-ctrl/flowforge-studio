@@ -44,11 +44,30 @@ The file includes field names, rule values, node names and positions. Review tho
 | --- | --- |
 | CSV input | Exactly one per workflow. UTF-8, up to 300 KB, 2,000 data rows, 40 unique named columns. |
 | Condition | Yes and No must both connect. Numeric rules accept plain numbers and rupee amounts. Blank or nonnumeric cells follow No for numeric rules. Text comparisons ignore case and surrounding spaces. |
+| ML split | Learns a High and Low group from a numeric column. In workflow JSON, High uses the yes port and Low uses no. |
 | Trim spaces | Removes leading and trailing whitespace in every column. |
 | Deduplicate | Retains the first row for each normalized key. Blank keys are preserved. |
 | CSV output | Collects rows in input order. CSV exports include headers and guard against spreadsheet formula prefixes. |
 
-Workflows support up to 24 nodes with one wire per port. Each branch must end at a CSV output. Runs are manual. The engine supports the five node types above. It does not schedule background jobs, share editing access, call third-party services or perform AI inference. The API limits the full JSON request to 768 KiB.
+Workflows support up to 24 nodes with one wire per port. Each branch must end at a CSV output. Runs are manual. The engine supports the six node types above. It does not schedule background jobs, share editing access or call third-party services. The API limits the full JSON request to 768 KiB.
+
+## Learn a split from your CSV
+
+Choose **Templates → Delivery time clusters → Run workflow**. The **ML split** node groups the eight sample deliveries by minutes. Open **Run log** to see three longer trips (39–47 minutes) and five shorter ones (11–17 minutes). The editor and run log show the observed boundaries for this batch.
+
+To use your own data, add **ML split**, choose a numeric column and connect both High and Low. The engine fits one-dimensional k-means with two clusters on every run. It sorts the numbers and evaluates each distinct split using cumulative squared errors from both ends. It preserves equal values together and returns the original rows in input order. Fitting takes O(n log n) time and O(n) space. There is no model download, training data store or external AI API.
+
+An empty branch passes through. A nonempty batch needs two distinct numeric values and no blank or invalid cells. Rupee amounts work too. Extreme values can shift the groups. For a fixed business cutoff use **Condition** instead.
+
+### Try the API
+
+[Open the delivery example as JSON](https://flowforge-studio-om.vercel.app/api/run?example=delivery). This read-only example runs the engine on synthetic data. Its `request` object is a complete input for `POST /api/run`. The `response` contains the execution trace, observed bands and output rows. To reproduce it with curl and jq, run the following commands.
+
+```sh
+endpoint=https://flowforge-studio-om.vercel.app/api/run
+curl -fsS "$endpoint?example=delivery" | jq '.request' | \
+  curl -fsS -H 'Content-Type: application/json' --data-binary @- "$endpoint"
+```
 
 ## Filter rupee amounts
 

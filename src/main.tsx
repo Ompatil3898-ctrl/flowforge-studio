@@ -168,7 +168,11 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
       if (f.size > 128 * 1024) throw Error('Workflow files must be under 128 KiB.')
       const next = decodeWorkflow(await f.text())
       commit({ graph: next, sheet: next.custom ? null : samples[next.example].sheet })
-      select(small() ? '' : (next.steps.find((s) => s.kind === 'split')?.id ?? 'input'))
+      select(
+        small()
+          ? ''
+          : (next.steps.find((s) => s.kind === 'split' || s.kind === 'cluster')?.id ?? 'input'),
+      )
       refit((v) => v + 1)
       setNotice({
         text: next.custom ? 'Workflow loaded. Reopen your CSV to run.' : 'Workflow loaded.',
@@ -197,7 +201,8 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
   }
   function swapData(next: Sheet, custom: boolean) {
     const steps = graph.steps.map((s) => {
-      if (!['split', 'unique'].includes(s.kind) || next.columns.includes(s.field ?? '')) return s
+      if (!['split', 'cluster', 'unique'].includes(s.kind) || next.columns.includes(s.field ?? ''))
+        return s
       return { ...s, field: !custom && s.id === 'rule' ? samples[graph.example].field : '' }
     })
     commit({ graph: { ...graph, steps, custom }, sheet: next })
@@ -459,7 +464,12 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
             <button
               className="ico reopen"
               title="Open inspector"
-              onClick={() => select(graph.steps.find((s) => s.kind === 'split')?.id || 'input')}
+              onClick={() =>
+                select(
+                  graph.steps.find((s) => s.kind === 'split' || s.kind === 'cluster')?.id ||
+                    'input',
+                )
+              }
             >
               <PanelRightOpen />
             </button>
@@ -527,7 +537,12 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
           initialView={modal === 'history' ? 'runs' : 'snapshots'}
           restore={(next) => {
             commit({ graph: next, sheet: next.custom ? null : samples[next.example].sheet })
-            select(small() ? '' : (next.steps.find((step) => step.kind === 'split')?.id ?? 'input'))
+            select(
+              small()
+                ? ''
+                : (next.steps.find((step) => step.kind === 'split' || step.kind === 'cluster')
+                    ?.id ?? 'input'),
+            )
             refit((v) => v + 1)
             setModal(null)
             setNotice({

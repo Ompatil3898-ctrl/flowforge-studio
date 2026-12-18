@@ -1,3 +1,4 @@
+import delivery from '../engine/delivery.json' with { type: 'json' }
 import express from 'express'
 import { execute, InputError } from '../engine/flow.mjs'
 
@@ -6,7 +7,12 @@ app.disable('x-powered-by')
 app.disable('etag')
 app.use((req, res, next) => {
   res.set('Cache-Control', 'private, no-store')
-  if (req.method !== 'POST') return res.set('Allow', 'POST').status(405).json({ error: 'Use POST.' })
+  // A reproducible public example. Only POST accepts caller-provided workflows.
+  if (req.method === 'GET' && req.query.example === 'delivery') {
+    return res.json({ request: delivery, response: execute(delivery) })
+  }
+  if (req.method !== 'POST')
+    return res.set('Allow', 'GET, POST').status(405).json({ error: 'Use POST or GET ?example=delivery.' })
   if (!req.is('application/json')) return res.status(415).json({ error: 'Send JSON.' })
   next()
 })

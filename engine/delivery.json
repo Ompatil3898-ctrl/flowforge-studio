@@ -1,0 +1,28 @@
+{
+  "columns": [
+    "Order",
+    "Zone",
+    "Minutes"
+  ],
+  "rows": [
+    ["PK-11", "South", "14"],
+    ["PK-12", "East", "42"],
+    ["PK-13", "West", "11"],
+    ["PK-14", "North", "47"],
+    ["PK-15", "West", "17"],
+    ["PK-16", "East", "39"],
+    ["PK-17", "North", "16"],
+    ["PK-18", "South", "12"]
+  ],
+  "nodes": [
+    {"id": "input", "kind": "source", "name": "Import CSV"},
+    {"id": "rule", "kind": "cluster", "name": "Group by duration", "field": "Minutes"},
+    {"id": "pass", "kind": "output", "name": "Longer trips"},
+    {"id": "rest", "kind": "output", "name": "Shorter trips"}
+  ],
+  "links": [
+    {"from": "input", "port": "out", "to": "rule"},
+    {"from": "rule", "port": "yes", "to": "pass"},
+    {"from": "rule", "port": "no", "to": "rest"}
+  ]
+}

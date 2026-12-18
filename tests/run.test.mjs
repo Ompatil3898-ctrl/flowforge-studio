@@ -145,3 +145,31 @@ test('reject malformed threshold at the rule step', () => {
     assert.throws(() => execute(data), { nodeId: 'rule' })
   }
 })
+
+test('the API returns learned bands and flags a bad ML feature at the correct step', async () => {
+  const data = structuredClone(input)
+  data.nodes[1] = { id: 'rule', name: 'Group', kind: 'cluster', field: 'Stipend' }
+  data.rows = [['A', '₹12,000'], ['B', '9000'], ['C', '27,000'], ['D', '32000']]
+  const ok = await post(JSON.stringify(data))
+  assert.equal(ok.status, 200)
+  const { trace, results } = await ok.json()
+  assert.deepEqual(trace[1].bands, { highMin: 27000, lowMax: 12000 })
+  assert.deepEqual(results[0].rows, data.rows.slice(2))
+  data.nodes[1].field = 'Company'
+  const invalid = await post(JSON.stringify(data))
+  assert.equal(invalid.status, 422)
+  assert.equal((await invalid.json()).nodeId, 'rule')
+})
+
+test('public example executes the same ML workflow as the editor and is replayable', async () => {
+  const { samples, template } = await import('../src/model.ts')
+  const i = samples.findIndex((sample) => sample.title === 'Delivery time clusters')
+  const graph = template(i)
+  const res = await fetch(url + '?example=delivery')
+  assert.equal(res.status, 200)
+  const { request, response } = await res.json()
+  const expected = execute({ ...samples[i].sheet, nodes: graph.steps, links: graph.links })
+  assert.deepEqual(response, expected)
+  assert.deepEqual(await (await post(JSON.stringify(request))).json(), expected)
+  assert.equal((await fetch(url + '?example=unknown')).status, 405)
+})

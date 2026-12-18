@@ -14,6 +14,15 @@ import {
   X,
 } from 'lucide-react'
 import { type Graph, type Sheet, type Run, download, searchRows } from './model'
+function routingSummary({ bands, routed }: Run['trace'][number]) {
+  if (bands) return `High ≥ ${bands.highMin} (${routed.yes}) · Low ≤ ${bands.lowMax} (${routed.no})`
+  return (
+    Object.entries(routed)
+      .map(([port, count]) => `${port} ${count}`)
+      .join(' · ') || 'Collected'
+  )
+}
+
 type Props = {
   graph: Graph
   sheet: Sheet | null
@@ -43,7 +52,9 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
     setQuery(value)
   }
   return (
-    <section className={'preview ' + (expanded ? 'expanded' : '') + (tab === '' ? ' collapsed' : '')}>
+    <section
+      className={'preview ' + (expanded ? 'expanded' : '') + (tab === '' ? ' collapsed' : '')}
+    >
       <div className="preview-bar">
         <div className="tabs">
           <button className={tab === 'input' ? 'selected' : ''} onClick={() => change('input')}>
@@ -165,13 +176,7 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
                   <tr key={t.id}>
                     <td>{title(t.id)}</td>
                     <td>{t.count}</td>
-                    <td>
-                      {Object.keys(t.routed).length
-                        ? Object.entries(t.routed)
-                            .map(([port, count]) => port + ' ' + count)
-                            .join(' · ')
-                        : 'Collected'}
-                    </td>
+                    <td>{routingSummary(t)}</td>
                     <td>
                       <span className="green inline-flex items-center gap-1">
                         <Check size={14} />

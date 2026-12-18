@@ -1,9 +1,24 @@
+import delivery from '../engine/delivery.json' with { type: 'json' }
 import Papa from 'papaparse'
-import { FileSpreadsheet, GitFork, ListFilter, CopyMinus, Scissors, Table2 } from 'lucide-react'
+import {
+  FileSpreadsheet,
+  GitFork,
+  ListFilter,
+  CopyMinus,
+  Scissors,
+  Table2,
+  ChartScatter,
+} from 'lucide-react'
 
 export const specs = {
-  source: { label: 'CSV input', icon: FileSpreadsheet, tone: 'mint', hint: 'Start with a CSV file' },
+  source: {
+    label: 'CSV input',
+    icon: FileSpreadsheet,
+    tone: 'mint',
+    hint: 'Start with a CSV file',
+  },
   split: { label: 'Condition', icon: GitFork, tone: 'violet', hint: 'Split rows by a rule' },
+  cluster: { label: 'ML split', icon: ChartScatter, tone: 'cyan', hint: 'Find two numeric groups' },
   trim: { label: 'Trim spaces', icon: Scissors, tone: 'cyan', hint: 'Trim every cell' },
   unique: {
     label: 'Deduplicate',
@@ -37,10 +52,15 @@ export type Link = { from: string; port: string; to: string }
 export type Graph = { name: string; steps: Step[]; links: Link[]; example: number; custom: boolean }
 export type Sheet = { columns: string[]; rows: string[][]; filename: string }
 export type Run = {
-  trace: { id: string; count: number; routed: Record<string, number> }[]
+  trace: {
+    id: string
+    count: number
+    bands?: { highMin: number; lowMax: number }
+    routed: Record<string, number>
+  }[]
   results: { id: string; rows: string[][] }[]
 }
-export const palette: Kind[] = ['split', 'trim', 'unique', 'output']
+export const palette: Kind[] = ['split', 'cluster', 'trim', 'unique', 'output']
 export const samples = [
   {
     title: 'Internship tracker',
@@ -111,11 +131,21 @@ export const samples = [
       ],
     },
   },
+  {
+    title: 'Delivery time clusters',
+    field: 'Minutes',
+    rule: 'Group by duration',
+    yes: 'Longer trips',
+    no: 'Shorter trips',
+    icon: ChartScatter,
+    note: 'Learn two groups from delivery times with ML split.',
+    sheet: { filename: 'deliveries.csv', columns: delivery.columns, rows: delivery.rows },
+  },
 ] satisfies Array<{
   title: string
   field: string
-  value: string
-  op: Operator
+  value?: string
+  op?: Operator
   rule: string
   yes: string
   no: string
@@ -135,12 +165,12 @@ export function template(index: number): Graph {
       {
         id: 'rule',
         name: s.rule,
-        kind: 'split',
+        ...(s.op
+          ? { kind: 'split' as const, op: s.op, value: s.value }
+          : { kind: 'cluster' as const }),
         x: 295,
         y: 116,
         field: s.field,
-        op: s.op,
-        value: s.value,
       },
       { id: 'pass', name: s.yes, kind: 'output', variant: 'yes', x: 609, y: 0 },
       { id: 'rest', name: s.no, kind: 'output', variant: 'no', x: 609, y: 232 },
@@ -220,9 +250,11 @@ function cleanGraph(g: Graph): Graph {
         Object.hasOwn(specs, s.kind) &&
         (s.id === 'input') === (s.kind === 'source'),
     )
-    check(text(s.name, 50) && [s.x, s.y].every((n) => Number.isFinite(n) && Math.abs(n) <= 1_000_000))
+    check(
+      text(s.name, 50) && [s.x, s.y].every((n) => Number.isFinite(n) && Math.abs(n) <= 1_000_000),
+    )
     const step: Step = { id: s.id, name: s.name, kind: s.kind, x: s.x, y: s.y }
-    if (s.kind === 'split' || s.kind === 'unique') {
+    if (s.kind === 'split' || s.kind === 'cluster' || s.kind === 'unique') {
       check(text(s.field, 80))
       step.field = s.field
     }
@@ -243,7 +275,7 @@ function cleanGraph(g: Graph): Graph {
     const { from, to, port } = link
     const kind = kinds.get(from)
     check(to !== 'input' && !parents.has(to) && kind !== 'output')
-    check(kind === 'split' ? ['yes', 'no'].includes(port) : port === 'out')
+    check(kind === 'split' || kind === 'cluster' ? ['yes', 'no'].includes(port) : port === 'out')
     const key = from + ':' + port
     check(!used.has(key))
     used.add(key)

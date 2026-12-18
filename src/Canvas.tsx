@@ -75,13 +75,16 @@ function Block({ data }: NodeProps<BlockNode>) {
     split: [s.field || 'Select field', ops[s.op ?? 'eq'][1], s.op === 'filled' ? '' : s.value].join(
       ' ',
     ),
+    cluster: (s.field || 'Select field') + ' · k-means',
     trim: 'All columns',
     unique: s.field || 'Select field',
     output: 'Export as CSV',
   }[s.kind]
   return (
     <div
-      className={'block-card tone-' + tone + (active ? ' active' : '') + (invalid ? ' invalid' : '')}
+      className={
+        'block-card tone-' + tone + (active ? ' active' : '') + (invalid ? ' invalid' : '')
+      }
     >
       {s.kind !== 'source' && (
         <Handle type="target" position={portrait ? Position.Top : Position.Left} id="in" />
@@ -110,7 +113,7 @@ function Block({ data }: NodeProps<BlockNode>) {
           </span>
         )}
       </div>
-      {s.kind === 'split'
+      {s.kind === 'split' || s.kind === 'cluster'
         ? ['yes', 'no'].map((port, i) => (
             <div
               key={port}
@@ -119,7 +122,13 @@ function Block({ data }: NodeProps<BlockNode>) {
             >
               <Handle type="source" position={outgoing} id={port} />
               <small>
-                {port === 'yes' ? 'Yes' : 'No'}
+                {s.kind === 'cluster'
+                  ? port === 'yes'
+                    ? 'High'
+                    : 'Low'
+                  : port === 'yes'
+                    ? 'Yes'
+                    : 'No'}
                 {trace ? ' · ' + trace.routed[port] : ''}
               </small>
             </div>
@@ -284,7 +293,8 @@ export default function Canvas(props: Props) {
       name: specs[kind].label,
       ...savedPosition(pos, portrait),
     }
-    if (kind === 'split' || kind === 'unique') step.field = props.sheet?.columns[0] || ''
+    if (kind === 'split' || kind === 'cluster' || kind === 'unique')
+      step.field = props.sheet?.columns[0] || ''
     if (kind === 'split') Object.assign(step, { op: 'filled', value: '' })
     edit({ ...graph, steps: [...graph.steps, step] })
     select(step.id)
@@ -324,7 +334,6 @@ export default function Canvas(props: Props) {
         onNodesChange={(changes: NodeChange<BlockNode>[]) =>
           setNodes((n) => applyNodeChanges(changes, n))
         }
-
         onNodeDragStop={(_, __, moved) =>
           edit(
             {
@@ -400,7 +409,9 @@ export default function Canvas(props: Props) {
         <button
           className="btn cut"
           disabled={busy}
-          onClick={() => edit({ ...graph, links: graph.links.filter((_, i) => String(i) !== line) })}
+          onClick={() =>
+            edit({ ...graph, links: graph.links.filter((_, i) => String(i) !== line) })
+          }
         >
           <Cable size={15} />
           Disconnect

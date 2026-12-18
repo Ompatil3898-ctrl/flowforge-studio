@@ -70,7 +70,11 @@ export default function Inspector({
         <fieldset disabled={busy}>
           <label>
             Node name
-            <input value={s.name} maxLength={50} onChange={(e) => update({ name: e.target.value })} />
+            <input
+              value={s.name}
+              maxLength={50}
+              onChange={(e) => update({ name: e.target.value })}
+            />
           </label>
           {s.kind === 'source' && (
             <>
@@ -92,12 +96,22 @@ export default function Inspector({
               )}
             </>
           )}
-          {(s.kind === 'split' || s.kind === 'unique') && (
+          {(s.kind === 'split' || s.kind === 'cluster' || s.kind === 'unique') && (
             <>
-              <div className="group-title">{s.kind === 'split' ? 'Rule' : 'Match key'}</div>
+              <div className="group-title">
+                {s.kind === 'cluster'
+                  ? 'Numeric feature'
+                  : s.kind === 'split'
+                    ? 'Rule'
+                    : 'Match key'}
+              </div>
               <label>
                 Column
-                <select value={s.field ?? ''} onChange={(e) => update({ field: e.target.value })}>
+                <select
+                  aria-label="Column"
+                  value={s.field ?? ''}
+                  onChange={(e) => update({ field: e.target.value })}
+                >
                   <option value="" disabled>
                     Choose column
                   </option>
@@ -106,6 +120,31 @@ export default function Inspector({
                   ))}
                 </select>
               </label>
+            </>
+          )}
+          {s.kind === 'cluster' && (
+            <>
+              <p>
+                Each run learns two groups from this column using one-dimensional k-means. Use
+                numbers or rupee amounts with at least two distinct values and no blanks.
+              </p>
+              <div className="group-title">{trace?.bands ? 'Observed groups' : 'Output paths'}</div>
+              <div className="path yes">
+                <i />
+                <b>High</b>
+                {trace?.bands ? 'From ' + trace.bands.highMin : 'Larger values'}
+                {trace && <span>{trace.routed.yes} rows</span>}
+              </div>
+              <div className="path no">
+                <i />
+                <b>Low</b>
+                {trace?.bands ? 'Up to ' + trace.bands.lowMax : 'Smaller values'}
+                {trace && <span>{trace.routed.no} rows</span>}
+              </div>
+              {trace?.count === 0 && <p>No rows reached this step.</p>}
+              {trace?.bands && (
+                <p>These ranges describe this run. Different rows can change the split.</p>
+              )}
             </>
           )}
           {s.kind === 'split' && (
@@ -157,7 +196,8 @@ export default function Inspector({
           )}
           {s.kind === 'trim' && (
             <p>
-              Strip leading and trailing spaces from every cell. Text inside each value stays intact.
+              Strip leading and trailing spaces from every cell. Text inside each value stays
+              intact.
             </p>
           )}
           {s.kind === 'output' && (
