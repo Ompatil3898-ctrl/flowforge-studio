@@ -114,3 +114,34 @@ test('reject invalid HTTP input', async () => {
   assert.equal((await post('{}')).status, 422)
   assert.equal((await post(JSON.stringify({ big: 'a'.repeat(800000) }))).status, 413)
 })
+
+test('rupee thresholds accept both grouping styles and preserve original cells', () => {
+  const data = structuredClone(input)
+  data.nodes[1].value = '₹15,000.50'
+  data.rows = [
+    ['A', 'INR 15,000.50'],
+    ['B', '1,25,000'],
+    ['C', '₹ 125,000'],
+    ['D', '15000.49'],
+    ['E', '1,5000'],
+    ['F', '₹'],
+  ]
+  const [yes, no] = execute(data).results
+  assert.deepEqual(yes.rows, data.rows.slice(0, 3))
+  assert.deepEqual(no.rows, data.rows.slice(3))
+})
+
+test('invalid grouping never passes a less-than comparison', () => {
+  const data = structuredClone(input)
+  Object.assign(data.nodes[1], { op: 'lt', value: 'inr 1,00,000' })
+  data.rows = [['A', '-₹2,500'], ['B', '1,50'], ['C', '100000'], ['D', '₹1,000.99']]
+  assert.deepEqual(execute(data).results[0].rows, [data.rows[0], data.rows[3]])
+})
+
+test('reject malformed threshold at the rule step', () => {
+  const data = structuredClone(input)
+  for (const value of ['₹1,,000', 'INR 15,00', '1,23,456,789', '₹Infinity', '₹,100']) {
+    data.nodes[1].value = value
+    assert.throws(() => execute(data), { nodeId: 'rule' })
+  }
+})

@@ -31,12 +31,18 @@ The file includes field names, rule values, node names and positions. Review tho
 | Node | Behavior |
 | --- | --- |
 | CSV input | Exactly one per workflow. UTF-8, up to 300 KB, 2,000 data rows, 40 unique named columns. |
-| Condition | Yes and No must both connect. Numeric rules accept plain numbers. Blank or nonnumeric cells follow No for numeric rules. Text comparisons ignore case and surrounding spaces. |
+| Condition | Yes and No must both connect. Numeric rules accept plain numbers and rupee amounts. Blank or nonnumeric cells follow No for numeric rules. Text comparisons ignore case and surrounding spaces. |
 | Trim spaces | Removes leading and trailing whitespace in every column. |
 | Deduplicate | Retains the first row for each normalized key. Blank keys are preserved. |
 | CSV output | Collects rows in input order. CSV exports include headers and guard against spreadsheet formula prefixes. |
 
 Workflows support up to 24 nodes with one wire per port. Each branch must end at a CSV output. External requests, loops, joins, accounts, background schedules, shared database storage and AI inference are outside this first release. Runs are manual. The API limits the full JSON request to 768 KiB.
+
+## Filter rupee amounts
+
+Try a threshold of `₹15,000` in the internship template. Both numeric comparisons accept Indian grouping (`1,25,000`), international grouping (`125,000`) and decimal amounts (`INR 15,000.50`). In comma-separated CSV, quote values containing commas, for example `Northpixel,"₹15,000"`.
+
+Only numeric comparisons normalize the amount. Output keeps the original cell text. Invalid grouping such as `1,50` routes a cell to **No** and raises a validation error when used as a threshold. No currency conversion is performed.
 
 ## Development and verification
 

@@ -5,7 +5,17 @@ const kinds = new Set(['source', 'split', 'trim', 'unique', 'output'])
 const text = (s, length) => typeof s === 'string' && s.length <= length
 const validId = (id) => text(id, 48) && /^[a-zA-Z][\w-]*$/.test(id)
 const ports = (kind) => (kind === 'split' ? ['yes', 'no'] : kind === 'output' ? [] : ['out'])
-const numeric = (s) => s.trim() !== '' && Number.isFinite(Number(s))
+// Validate grouping before stripping separators. A malformed 1,50 must not become 150.
+const amount = /^([+-]?)\s*(?:₹|INR)?\s*(\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(\.\d+)?$/i
+function parseAmount(value) {
+  const raw = value.trim()
+  if (!raw) return NaN
+  if (!/[,₹]|inr/i.test(raw)) return Number(raw)
+  const match = amount.exec(raw)
+  if (!match) return NaN
+  const [, sign, digits, fraction = ''] = match
+  return Number(sign + digits.replaceAll(',', '') + fraction)
+}
 
 export class InputError extends Error {
   constructor(message, nodeId) {
@@ -20,8 +30,10 @@ function matches(cell, op, value) {
   if (op === 'filled') return actual !== ''
   if (op === 'eq') return actual === expected
   if (op === 'contains') return actual.includes(expected)
-  if (!numeric(actual)) return false
-  return op === 'gte' ? Number(actual) >= Number(expected) : Number(actual) < Number(expected)
+  const number = parseAmount(actual)
+  if (!Number.isFinite(number)) return false
+  const threshold = parseAmount(expected)
+  return op === 'gte' ? number >= threshold : number < threshold
 }
 
 export function execute(payload) {
@@ -68,8 +80,8 @@ export function execute(payload) {
     if (n.kind === 'split') {
       if (!operators.has(n.op) || !text(n.value, 128) || (n.op !== 'filled' && !n.value.trim()))
         throw new InputError('Set a comparison and value.', n.id)
-      if (['gte', 'lt'].includes(n.op) && !numeric(n.value))
-        throw new InputError('Enter a number without currency signs or commas.', n.id)
+      if (['gte', 'lt'].includes(n.op) && !Number.isFinite(parseAmount(n.value)))
+        throw new InputError('Enter a number such as 15000 or ₹15,000.', n.id)
     }
     byId.set(n.id, n)
   }

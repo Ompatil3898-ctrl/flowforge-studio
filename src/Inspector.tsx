@@ -144,7 +144,7 @@ export default function Inspector({
               {isNumber && (
                 <p className="hint">
                   <Info size={15} />
-                  Blank or non-numeric cells go to the No path.
+                  Use 15000, ₹15,000 or INR 15,000. Blank or invalid amounts go to No.
                 </p>
               )}
             </>
