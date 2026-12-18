@@ -1,0 +1,193 @@
+import {
+  FileUp,
+  X,
+  Trash2,
+  SlidersHorizontal,
+  Info,
+  Download,
+  RotateCcw,
+  PanelRightClose,
+} from 'lucide-react'
+import { ops, specs, type Operator, type Sheet, type Step, type Run, download } from './model'
+type Props = {
+  step: Step
+  sheet: Sheet | null
+  run: Run | null
+  busy: boolean
+  update: (s: Partial<Step>) => void
+  remove: () => void
+  close: () => void
+  upload: () => void
+  reset: () => void
+  custom: boolean
+  error?: string
+}
+export default function Inspector({
+  step: s,
+  sheet,
+  run,
+  busy,
+  update,
+  remove,
+  close,
+  upload,
+  reset,
+  custom,
+  error,
+}: Props) {
+  const { icon: Icon, label, tone } = specs[s.kind]
+  const trace = run?.trace.find((t) => t.id === s.id)
+  const result = run?.results.find((r) => r.id === s.id)
+  const isNumber = s.op === 'gte' || s.op === 'lt'
+  return (
+    <aside
+      className={'inspector tone-' + (s.variant === 'no' ? 'peach' : tone)}
+      aria-label="Node settings"
+    >
+      <div className="inspect-head">
+        <SlidersHorizontal size={16} />
+        Inspector
+        <button className="ico ml-auto" title="Close inspector" onClick={close}>
+          <PanelRightClose className="desktop" />
+          <X className="mobile" />
+        </button>
+      </div>
+      <div className="inspect-body">
+        <div className="identity">
+          <span className="glyph">
+            <Icon size={22} />
+          </span>
+          <span>
+            <b>{label}</b>
+            <small>{specs[s.kind].hint}</small>
+          </span>
+        </div>
+        {error && (
+          <div className="inline-error" role="alert">
+            {error}
+          </div>
+        )}
+        <fieldset disabled={busy}>
+          <label>
+            Node name
+            <input value={s.name} maxLength={50} onChange={(e) => update({ name: e.target.value })} />
+          </label>
+          {s.kind === 'source' && (
+            <>
+              <div className="group-title">Source file</div>
+              <button className="file-area" onClick={upload}>
+                <FileUp size={22} />
+                <b className="truncate w-full">{sheet?.filename || 'Choose CSV'}</b>
+                {sheet ? 'Replace CSV' : 'Open file'}
+              </button>
+              <p>
+                UTF-8 CSV up to 300 KB, 2,000 rows and 40 columns. Running sends data to the API for
+                processing. Use non-sensitive data.
+              </p>
+              {custom && (
+                <button className="btn w-full" onClick={reset}>
+                  <RotateCcw size={15} />
+                  Use sample data
+                </button>
+              )}
+            </>
+          )}
+          {(s.kind === 'split' || s.kind === 'unique') && (
+            <>
+              <div className="group-title">{s.kind === 'split' ? 'Rule' : 'Match key'}</div>
+              <label>
+                Column
+                <select value={s.field ?? ''} onChange={(e) => update({ field: e.target.value })}>
+                  <option value="" disabled>
+                    Choose column
+                  </option>
+                  {sheet?.columns.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          {s.kind === 'split' && (
+            <>
+              <label>
+                Operator
+                <select value={s.op} onChange={(e) => update({ op: e.target.value as Operator })}>
+                  {Object.entries(ops).map(([o, [name]]) => (
+                    <option key={o} value={o}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {s.op !== 'filled' && (
+                <label>
+                  Value
+                  <input
+                    maxLength={128}
+                    inputMode={isNumber ? 'decimal' : 'text'}
+                    value={s.value || ''}
+                    placeholder={isNumber ? 'Enter a number' : 'Enter text'}
+                    onChange={(e) => update({ value: e.target.value })}
+                  />
+                </label>
+              )}
+              <div className="group-title">Output paths</div>
+              {['yes', 'no'].map((p) => (
+                <div className={'path ' + p} key={p}>
+                  <i />
+                  <b>{p === 'yes' ? 'Yes' : 'No'}</b>
+                  {p === 'yes' ? 'Matches rule' : 'Otherwise'}
+                  {trace && <span>{trace.routed[p]} rows</span>}
+                </div>
+              ))}
+              {isNumber && (
+                <p className="hint">
+                  <Info size={15} />
+                  Blank or non-numeric cells go to the No path.
+                </p>
+              )}
+            </>
+          )}
+          {s.kind === 'unique' && (
+            <p>
+              Keep the first row per key, ignoring case and surrounding spaces. Rows with blank keys
+              are kept.
+            </p>
+          )}
+          {s.kind === 'trim' && (
+            <p>
+              Strip leading and trailing spaces from every cell. Text inside each value stays intact.
+            </p>
+          )}
+          {s.kind === 'output' && (
+            <>
+              <div className="group-title">Export</div>
+              <p>
+                {result
+                  ? result.rows.length + ' rows ready. Export includes the column headers.'
+                  : 'Run this workflow to collect rows. Export the results as a CSV.'}
+              </p>
+              <button
+                className="btn w-full"
+                disabled={!result || !sheet}
+                onClick={() => sheet && result && download(sheet.columns, result.rows, s.name)}
+              >
+                <Download size={15} />
+                Export CSV
+              </button>
+            </>
+          )}
+        </fieldset>
+      </div>
+      {s.kind !== 'source' && (
+        <div className="inspect-footer">
+          <button className="subtle" disabled={busy} onClick={remove}>
+            <Trash2 />
+            Delete node
+          </button>
+        </div>
+      )}
+    </aside>
+  )
+}

@@ -1,0 +1,190 @@
+import Papa from 'papaparse'
+import { FileSpreadsheet, GitFork, ListFilter, CopyMinus, Scissors, Table2 } from 'lucide-react'
+
+export const specs = {
+  source: { label: 'CSV input', icon: FileSpreadsheet, tone: 'mint', hint: 'Start with a CSV file' },
+  split: { label: 'Condition', icon: GitFork, tone: 'violet', hint: 'Split rows by a rule' },
+  trim: { label: 'Trim spaces', icon: Scissors, tone: 'cyan', hint: 'Trim every cell' },
+  unique: {
+    label: 'Deduplicate',
+    icon: CopyMinus,
+    tone: 'peach',
+    hint: 'Keep the first entry per key',
+  },
+  output: { label: 'CSV output', icon: Table2, tone: 'blue', hint: 'Collect results for export' },
+}
+export const ops = {
+  gte: ['Greater than or equal to', '≥'],
+  lt: ['Less than', '<'],
+  eq: ['Equals', '='],
+  contains: ['Contains', 'contains'],
+  filled: ['Is not empty', 'is set'],
+}
+export type Kind = keyof typeof specs
+export type Operator = keyof typeof ops
+export type Step = {
+  id: string
+  name: string
+  kind: Kind
+  x: number
+  y: number
+  field?: string
+  op?: Operator
+  value?: string
+  variant?: 'yes' | 'no'
+}
+export type Link = { from: string; port: string; to: string }
+export type Graph = { name: string; steps: Step[]; links: Link[]; example: number; custom: boolean }
+export type Sheet = { columns: string[]; rows: string[][]; filename: string }
+export type Run = {
+  trace: { id: string; count: number; routed: Record<string, number> }[]
+  results: { id: string; rows: string[][] }[]
+}
+export const palette: Kind[] = ['split', 'trim', 'unique', 'output']
+export const samples = [
+  {
+    title: 'Internship tracker',
+    field: 'Stipend',
+    value: '15000',
+    op: 'gte',
+    rule: 'Stipend filter',
+    yes: 'Shortlist',
+    no: 'Review later',
+    icon: ListFilter,
+    note: 'Sort openings by monthly stipend.',
+    sheet: {
+      filename: 'internships.csv',
+      columns: ['Company', 'Role', 'Stipend', 'Location', 'Mode'],
+      rows: [
+        ['Northpixel', 'Frontend Intern', '22000', 'Pune', 'Hybrid'],
+        ['Cobalt Labs', 'AI Engineer Intern', '12000', 'Bengaluru', 'Remote'],
+        ['Cirrus Studio', 'Full Stack Intern', '18000', 'Mumbai', 'On-site'],
+        ['Juniper Works', 'DevOps Intern', '15000', 'Pune', 'Remote'],
+        ['Deltaform', 'Backend Intern', '10000', 'Kolhapur', 'On-site'],
+        ['Maplebyte', 'ML Intern', '24000', 'Hyderabad', 'Hybrid'],
+        ['Blue Lantern', 'UI Engineer Intern', '14000', 'Mumbai', 'Remote'],
+        ['Paper Kite', 'Automation Intern', '19000', 'Pune', 'Hybrid'],
+      ],
+    },
+  },
+  {
+    title: 'Stock monitor',
+    field: 'Quantity',
+    value: '10',
+    op: 'lt',
+    rule: 'Stock check',
+    yes: 'Restock',
+    no: 'In stock',
+    icon: Table2,
+    note: 'Find products below a stock threshold.',
+    sheet: {
+      filename: 'inventory.csv',
+      columns: ['SKU', 'Item', 'Quantity', 'Location'],
+      rows: [
+        ['CAB-07', 'USB cable', '6', 'A2'],
+        ['PWR-03', 'Power adapter', '14', 'A3'],
+        ['BAT-06', 'AA battery', '10', 'B4'],
+        ['AUD-05', 'Earphones', '0', 'B2'],
+        ['NET-03', 'Router', '12', 'C1'],
+      ],
+    },
+  },
+  {
+    title: 'Support triage',
+    field: 'Priority',
+    value: 'High',
+    op: 'eq',
+    rule: 'Priority check',
+    yes: 'Urgent',
+    no: 'Standard',
+    icon: GitFork,
+    note: 'Separate high-priority support tickets.',
+    sheet: {
+      filename: 'tickets.csv',
+      columns: ['Ticket', 'Subject', 'Priority', 'Channel'],
+      rows: [
+        ['T-31', 'Receipt missing', 'Low', 'Email'],
+        ['T-32', 'Account blocked', 'High', 'Web'],
+        ['T-33', 'Display name', 'Low', 'Chat'],
+        ['T-34', 'Order status', 'Medium', 'Web'],
+        ['T-35', 'Sync failure', 'High', 'Chat'],
+      ],
+    },
+  },
+] satisfies Array<{
+  title: string
+  field: string
+  value: string
+  op: Operator
+  rule: string
+  yes: string
+  no: string
+  icon: typeof Table2
+  note: string
+  sheet: Sheet
+}>
+
+export function template(index: number): Graph {
+  const s = samples[index]
+  return {
+    name: s.title,
+    example: index,
+    custom: false,
+    steps: [
+      { id: 'input', name: 'Import CSV', kind: 'source', x: 0, y: 116 },
+      {
+        id: 'rule',
+        name: s.rule,
+        kind: 'split',
+        x: 295,
+        y: 116,
+        field: s.field,
+        op: s.op,
+        value: s.value,
+      },
+      { id: 'pass', name: s.yes, kind: 'output', variant: 'yes', x: 609, y: 0 },
+      { id: 'rest', name: s.no, kind: 'output', variant: 'no', x: 609, y: 232 },
+    ],
+    links: [
+      { from: 'input', port: 'out', to: 'rule' },
+      { from: 'rule', port: 'yes', to: 'pass' },
+      { from: 'rule', port: 'no', to: 'rest' },
+    ],
+  }
+}
+
+export function parseFile(text: string, filename: string): Sheet {
+  const parsed = Papa.parse<string[]>(text, {
+    skipEmptyLines: 'greedy',
+    delimitersToGuess: [',', ';', '\t'],
+  })
+  if (parsed.errors.some((e) => e.code !== 'UndetectableDelimiter'))
+    throw Error('Malformed CSV. Check quotes and separators.')
+  const [header, ...rows] = parsed.data
+  const columns = header?.map((c) => c.trim())
+  if (
+    !columns?.length ||
+    columns.length > 40 ||
+    columns.some((c) => !c || c.length > 80) ||
+    new Set(columns).size !== columns.length
+  )
+    throw Error('Use 1–40 unique column names, up to 80 characters each.')
+  if (
+    !rows.length ||
+    rows.length > 2000 ||
+    rows.some((r) => r.length !== columns.length || r.some((c) => c.length > 4096))
+  )
+    throw Error('Check the column count and use 1–2,000 rows with cells up to 4,096 characters.')
+  return { columns, rows, filename }
+}
+
+export function download(columns: string[], rows: string[][], name: string) {
+  const csv = Papa.unparse([columns, ...rows], {
+    escapeFormulae: /^\s*[=+@\-\uFF1D\uFF0B\uFF0D\uFF20]|^[\t\r\n]/,
+  })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }))
+  a.download = (name.replace(/[^a-z0-9_-]+/gi, '-') || 'output') + '.csv'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

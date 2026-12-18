@@ -1,0 +1,114 @@
+"""Run against a preview server using Python Playwright and Chromium."""
+import csv
+import io
+import os
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+URL = os.environ.get("STUDIO_URL", "http://127.0.0.1:5173")
+
+
+def visit(browser, phone=False):
+    page = browser.new_page(
+        viewport={"width": 393, "height": 852} if phone else {"width": 1366, "height": 768},
+        has_touch=phone, is_mobile=phone, accept_downloads=True
+    )
+    page.set_default_timeout(4000)
+    page.on("pageerror", lambda e: print("Page error", e))
+    page.goto(URL)
+    expect(page.locator(".block-card")).to_have_count(4)
+    page.wait_for_timeout(400)
+    return page
+
+
+def run(page, counts):
+    page.get_by_title("Run workflow (Ctrl Enter)").click()
+    expect(page.locator(".tabs button small")).to_have_text(["8", *counts])
+    expect(page.locator(".table-scroll tbody tr")).to_have_count(int(counts[0]))
+
+
+def middle_of_wire(p):
+    return p.locator(".react-flow__edge-interaction").first.evaluate(
+        """el=>{
+          const mid=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());
+          return [mid.x,mid.y];
+        }"""
+    )
+
+
+def desktop(browser):
+    p = visit(browser)
+    run(p, ["5", "3"])
+    p.locator(".tabs button").filter(has_text="Review later").click()
+    with p.expect_download() as event:
+        p.get_by_title("Download CSV").click()
+    data = Path(event.value.path()).read_text(encoding="utf-8-sig")
+    result = list(csv.reader(io.StringIO(data)))
+    assert len(result) == 4 and all(int(row[2]) < 15000 for row in result[1:])
+    p.get_by_label("Value", exact=True).fill("20000")
+    run(p, ["2", "6"])
+    p.reload()
+    expect(p.get_by_label("Value", exact=True)).to_have_value("20000")
+    p.get_by_title("Templates", exact=True).click()
+    p.get_by_text("Stock monitor", exact=True).click()
+    p.get_by_title("Run workflow (Ctrl Enter)").click()
+    expect(p.locator(".tabs button small")).to_have_text(["5", "2", "3"])
+    p.get_by_title("Templates", exact=True).click()
+    p.get_by_role("dialog").get_by_text("Internship tracker", exact=True).click()
+    p.locator('input[type=file]').set_input_files({
+        "name": "sample.csv", "mimeType": "text/csv",
+        "buffer": b'Company,Stipend\n"=formula,not executable",25000\nTestCo,10000'
+    })
+    expect(p.locator("tbody")).to_contain_text("TestCo")
+    assert "TestCo" not in p.evaluate("JSON.stringify(localStorage)")
+    p.get_by_title("Run workflow (Ctrl Enter)").click()
+    expect(p.locator(".tabs button small")).to_have_text(["2", "1", "1"])
+    with p.expect_download() as event:
+        p.get_by_title("Download CSV").click()
+    rows = list(csv.reader(io.StringIO(Path(event.value.path()).read_text(encoding="utf-8-sig"))))
+    assert rows[1][0].startswith("'=formula")
+    p.reload()
+    expect(p.get_by_text("Reopen your CSV to continue")).to_be_visible()
+    p.get_by_title("Templates", exact=True).click()
+    p.get_by_role("dialog").get_by_text("Internship tracker", exact=True).click()
+    p.wait_for_timeout(450)
+    # Disconnect an output, validate the error and restore via undo.
+    p.mouse.click(*middle_of_wire(p))
+    p.get_by_text("Disconnect", exact=True).click()
+    p.get_by_title("Run workflow (Ctrl Enter)").click()
+    expect(p.locator(".inline-error")).to_contain_text("Connect")
+    p.get_by_title("Undo (Ctrl Z)").click()
+    run(p, ["5", "3"])
+    p.get_by_text("Add node").click()
+    p.locator(".palette").get_by_text("Trim spaces", exact=True).click()
+    expect(p.locator(".block-card")).to_have_count(5)
+    p.get_by_text("Delete node").click()
+    expect(p.locator(".block-card")).to_have_count(4)
+    p.close()
+    print("Desktop: filters, download, drafts, templates, custom CSV, privacy, validation, undo and node edits passed.")
+
+
+def phone(browser):
+    p = visit(browser, phone=True)
+    p.locator('[data-id="rule"] .block-title').tap()
+    p.get_by_label("Value", exact=True).fill("20000")
+    p.get_by_title("Close inspector", exact=True).tap()
+    run(p, ["2", "6"])
+    p.touchscreen.tap(*middle_of_wire(p))
+    p.get_by_text("Disconnect", exact=True).tap()
+    p.locator('[data-id="input"] .react-flow__handle.source').tap()
+    p.locator('[data-id="rule"] .react-flow__handle.target').tap()
+    expect(p.locator(".react-flow__edge")).to_have_count(3)
+    run(p, ["2", "6"])
+    p.close()
+    print("Phone: inspector, run, tap-to-connect and re-run passed.")
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROME_BIN") or None)
+        desktop(browser)
+        phone(browser)
+        browser.close()

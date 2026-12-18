@@ -1,0 +1,556 @@
+import { createRoot } from 'react-dom/client'
+import { useEffect, useRef, useState } from 'react'
+import { ReactFlowProvider } from '@xyflow/react'
+import {
+  Check,
+  ChevronRight,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  Clock3,
+  CloudOff,
+  FolderOpen,
+  LayoutGrid,
+  LoaderCircle,
+  PanelRightOpen,
+  Pencil,
+  Play,
+  Redo2,
+  RotateCcw,
+  Save,
+  Undo2,
+  Waypoints,
+  X,
+  Plus,
+  FileSpreadsheet,
+} from 'lucide-react'
+import '@fontsource-variable/manrope'
+import '@fontsource/ibm-plex-mono/latin-500.css'
+import '@xyflow/react/dist/style.css'
+import './style.css'
+import { parseFile, samples, template, type Sheet, type Graph, type Run, type Step } from './model'
+import Canvas from './Canvas'
+import Inspector from './Inspector'
+import Preview from './Preview'
+
+type Snapshot = { graph: Graph; sheet: Sheet | null }
+const storage = 'flowforge.studio.v1'
+function starter(example = 0): Snapshot {
+  return { graph: template(example), sheet: samples[example].sheet }
+}
+function readDraft(): Snapshot {
+  try {
+    const graph: Graph = JSON.parse(localStorage.getItem(storage) || 'null')
+    if (graph?.steps?.some((s) => s.kind === 'source') && samples[graph.example])
+      return { graph, sheet: graph.custom ? null : samples[graph.example].sheet }
+  } catch {
+    /* storage can be disabled */
+  }
+  return starter()
+}
+type Notice = { text: string; bad?: boolean }
+type RecordItem = { name: string; time: string; rows: number; success: boolean }
+function App() {
+  const [snap, setSnap] = useState(readDraft)
+  const { graph, sheet } = snap
+  const [selected, select] = useState(() => (window.innerWidth > 900 ? 'rule' : ''))
+  const [past, setPast] = useState<Snapshot[]>([])
+  const [future, setFuture] = useState<Snapshot[]>([])
+  const [saved, setSaved] = useState(true)
+  const [tab, change] = useState('input')
+  const [fit, refit] = useState(0)
+  const [modal, setModal] = useState<'templates' | 'help' | 'history' | null>(null)
+  const [run, setRun] = useState<Run | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [invalid, setInvalid] = useState<{ id?: string; message: string } | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [renaming, rename] = useState(false)
+  const [history, setHistory] = useState<RecordItem[]>([])
+  const file = useRef<HTMLInputElement>(null)
+  const target = graph.steps.find((s) => s.id === selected)
+  const small = () => window.innerWidth <= 900
+  const error = (text: string) => setNotice({ text, bad: true })
+  const upload = () => file.current?.click()
+  useEffect(() => {
+    try {
+      localStorage.setItem(storage, JSON.stringify(graph))
+      setSaved(true)
+    } catch {
+      setSaved(false)
+    }
+  }, [graph])
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), notice.bad ? 5500 : 3300)
+    return () => clearTimeout(t)
+  }, [notice])
+  function replace(next: Snapshot, layoutOnly = false) {
+    if (!layoutOnly) {
+      setRun(null)
+      setInvalid(null)
+      change('input')
+    }
+    setSnap(next)
+    setNotice(null)
+  }
+  function commit(next: Snapshot, layoutOnly = false) {
+    if (busy) return
+    setPast((prev) => [...prev.slice(-39), snap])
+    setFuture([])
+    replace(next, layoutOnly)
+  }
+  const edit = (g: Graph, layoutOnly = false) => commit({ graph: g, sheet }, layoutOnly)
+  function update(patch: Partial<Step>) {
+    edit({ ...graph, steps: graph.steps.map((s) => (s.id === selected ? { ...s, ...patch } : s)) })
+  }
+  function remove() {
+    edit({
+      ...graph,
+      steps: graph.steps.filter((s) => s.id !== selected),
+      links: graph.links.filter((l) => l.from !== selected && l.to !== selected),
+    })
+    select('')
+  }
+  function undo(redo = false) {
+    const to = redo ? future : past
+    if (!to.length || busy) return
+    replace(to[to.length - 1])
+    if (redo) {
+      setFuture(to.slice(0, -1))
+      setPast([...past, snap])
+    } else {
+      setPast(to.slice(0, -1))
+      setFuture([...future, snap])
+    }
+    refit((x) => x + 1)
+  }
+  function load(index: number, blank = false) {
+    const next = starter(index)
+    if (blank)
+      next.graph = {
+        ...next.graph,
+        name: 'New workflow',
+        steps: next.graph.steps.slice(0, 1),
+        links: [],
+        custom: true,
+      }
+    if (blank) next.sheet = null
+    commit(next)
+    select(small() ? '' : blank ? 'input' : 'rule')
+    setModal(null)
+    refit((v) => v + 1)
+  }
+  function swapData(next: Sheet, custom: boolean) {
+    const steps = graph.steps.map((s) => {
+      if (!['split', 'unique'].includes(s.kind) || next.columns.includes(s.field ?? '')) return s
+      return { ...s, field: !custom && s.id === 'rule' ? samples[graph.example].field : '' }
+    })
+    commit({ graph: { ...graph, steps, custom }, sheet: next })
+    const missing = steps.find((s) => s.field === '')
+    if (missing) select(missing.id)
+    else if (small()) select('')
+    setNotice({
+      text: missing ? 'CSV loaded. Select a column for your rule.' : next.filename + ' loaded.',
+    })
+  }
+  async function readFile(f: File) {
+    try {
+      if (f.size > 300_000) throw Error('Choose a CSV up to 300 KB.')
+      const parsed = parseFile(await f.text(), f.name)
+      swapData(parsed, true)
+    } catch (e) {
+      error((e as Error).message)
+    }
+  }
+  async function execute() {
+    if (busy) return
+    if (!sheet) {
+      select('input')
+      return error('Choose a CSV file first.')
+    }
+    setBusy(true)
+    setInvalid(null)
+    setNotice(null)
+    setRun(null)
+    change('input')
+    const item = {
+      name: graph.name,
+      time: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
+      rows: sheet.rows.length,
+    }
+    try {
+      const res = await fetch('/api/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rows: sheet.rows,
+          columns: sheet.columns,
+          nodes: graph.steps,
+          links: graph.links,
+        }),
+        signal: AbortSignal.timeout(15000),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        if (data.nodeId) select(data.nodeId)
+        const message = data.error || 'Could not process this workflow.'
+        setInvalid({ id: data.nodeId, message })
+        error(message)
+      } else {
+        setRun(data)
+        change(data.results[0].id)
+        if (small()) select('')
+        setNotice({ text: 'Run complete · ' + sheet.rows.length + ' rows processed' })
+      }
+      setHistory((prev) => [{ ...item, success: res.ok }, ...prev.slice(0, 29)])
+    } catch {
+      error('Run unavailable. Check your connection and try again.')
+      setHistory((prev) => [{ ...item, success: false }, ...prev.slice(0, 29)])
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        if (modal) setModal(null)
+        else if (renaming) rename(false)
+        else select('')
+      }
+      if (modal || (e.target as HTMLElement).matches('input,select,textarea')) return
+      if (e.metaKey || e.ctrlKey) {
+        if (e.key.toLowerCase() === 'z') {
+          e.preventDefault()
+          undo(e.shiftKey)
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          void execute()
+        }
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  return (
+    <main>
+      <header className="main-head">
+        <div className="brand">
+          <img src="/forge.svg" alt="" />
+          FlowForge
+        </div>
+        <span className="divider desktop" />
+        <button className="crumb desktop" onClick={() => setModal('templates')}>
+          <FolderOpen size={16} />
+          Workflows
+        </button>
+        <ChevronRight size={15} className="desktop faint" />
+        {renaming ? (
+          <input
+            className="rename"
+            aria-label="Workflow name"
+            autoFocus
+            defaultValue={graph.name}
+            maxLength={54}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+            onBlur={(e) => {
+              const v = e.target.value.trim()
+              if (v && v !== graph.name) edit({ ...graph, name: v }, true)
+              rename(false)
+            }}
+          />
+        ) : (
+          <button
+            className="name"
+            disabled={busy}
+            title="Rename workflow"
+            onClick={() => rename(true)}
+          >
+            <span className="truncate">{graph.name}</span>
+            <Pencil size={13} />
+          </button>
+        )}
+        <div
+          className="save-state desktop"
+          title={
+            saved
+              ? 'Workflow configuration saved in this browser. Uploaded rows stay in memory only.'
+              : 'Browser storage disabled'
+          }
+        >
+          {saved ? (
+            <>
+              <Check size={14} />
+              Saved
+            </>
+          ) : (
+            <>
+              <CloudOff size={14} />
+              Unsaved
+            </>
+          )}
+        </div>
+        <div className="actions">
+          <button
+            className="ico"
+            title="Undo (Ctrl Z)"
+            aria-label="Undo"
+            disabled={!past.length || busy}
+            onClick={() => undo()}
+          >
+            <Undo2 />
+          </button>
+          <button
+            className="ico"
+            title="Redo (Ctrl Shift Z)"
+            aria-label="Redo"
+            disabled={!future.length || busy}
+            onClick={() => undo(true)}
+          >
+            <Redo2 />
+          </button>
+          <span className="divider" />
+          <button
+            className="primary btn"
+            disabled={busy}
+            onClick={execute}
+            title="Run workflow (Ctrl Enter)"
+          >
+            {busy ? (
+              <LoaderCircle className="animate-spin" size={15} />
+            ) : (
+              <Play size={15} fill="currentColor" />
+            )}
+            {busy ? (
+              'Running…'
+            ) : (
+              <>
+                Run<span className="desktop"> workflow</span>
+              </>
+            )}
+          </button>
+        </div>
+      </header>
+      <div className="workspace">
+        <nav aria-label="Workspace">
+          <button
+            className={'ico ' + (!modal ? 'current' : '')}
+            title="Workflow editor"
+            onClick={() => {
+              setModal(null)
+              refit((v) => v + 1)
+            }}
+          >
+            <Waypoints />
+          </button>
+          <button className="ico" title="Templates" onClick={() => setModal('templates')}>
+            <LayoutGrid />
+          </button>
+          <button className="ico" title="Run history" onClick={() => setModal('history')}>
+            <Clock3 />
+          </button>
+          <button className="ico mobile" title="Choose CSV file" disabled={busy} onClick={upload}>
+            <FileSpreadsheet />
+          </button>
+          <button className="ico help" title="Help" onClick={() => setModal('help')}>
+            <CircleHelp />
+          </button>
+        </nav>
+        <div className="center">
+          <ReactFlowProvider>
+            <Canvas
+              graph={graph}
+              sheet={sheet}
+              selected={selected}
+              run={run}
+              busy={busy}
+              edit={edit}
+              select={(id) => {
+                select(id)
+                if (run?.results.some((r) => r.id === id)) change(id)
+                else if (id === 'input') change('input')
+              }}
+              fitToken={fit}
+              invalid={invalid?.id}
+              error={error}
+            />
+          </ReactFlowProvider>
+          {!target && (
+            <button
+              className="ico reopen"
+              title="Open inspector"
+              onClick={() => select(graph.steps.find((s) => s.kind === 'split')?.id || 'input')}
+            >
+              <PanelRightOpen />
+            </button>
+          )}
+          <Preview
+            graph={graph}
+            sheet={sheet}
+            run={run}
+            tab={tab}
+            change={change}
+            upload={upload}
+            busy={busy}
+          />
+        </div>
+        {target && (
+          <>
+            <button
+              aria-label="Dismiss inspector"
+              className="backdrop mobile"
+              onClick={() => select('')}
+            />
+            <Inspector
+              step={target}
+              sheet={sheet}
+              run={run}
+              busy={busy}
+              update={update}
+              remove={remove}
+              close={() => select('')}
+              upload={upload}
+              custom={graph.custom}
+              reset={() => swapData(samples[graph.example].sheet, false)}
+              error={invalid?.id === selected ? invalid.message : undefined}
+            />
+          </>
+        )}
+      </div>
+      <input
+        hidden
+        type="file"
+        accept=".csv,text/csv"
+        aria-label="Upload CSV file"
+        ref={file}
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void readFile(f)
+        }}
+      />
+      {notice && (
+        <div role="status" className={'toast ' + (notice.bad ? 'bad' : '')}>
+          {notice.bad ? <CircleX size={18} /> : <CircleCheck size={18} />}
+          {notice.text}
+          <button className="ico" title="Dismiss" onClick={() => setNotice(null)}>
+            <X />
+          </button>
+        </div>
+      )}
+      {modal && (
+        <div className="overlay" onClick={() => setModal(null)}>
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={modal}
+            className="dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="dialog-head">
+              <h2>
+                {modal === 'templates'
+                  ? 'Workflow templates'
+                  : modal === 'history'
+                    ? 'Run history'
+                    : 'Using FlowForge'}
+              </h2>
+              <button className="ico" autoFocus title="Close dialog" onClick={() => setModal(null)}>
+                <X />
+              </button>
+            </div>
+            {modal === 'templates' ? (
+              <>
+                <p>
+                  Open a fresh example or start from a CSV. This replaces the current draft. Undo
+                  restores it during this session.
+                </p>
+                {samples.map((s, i) => (
+                  <button key={s.title} className="list-item" disabled={busy} onClick={() => load(i)}>
+                    <s.icon />
+                    <span>
+                      <b>{s.title}</b>
+                      <small>{s.note}</small>
+                    </span>
+                    <ChevronRight className="ml-auto" />
+                  </button>
+                ))}
+                <button className="btn w-full mt-4" disabled={busy} onClick={() => load(0, true)}>
+                  <Plus size={16} />
+                  New workflow
+                </button>
+              </>
+            ) : modal === 'history' ? (
+              <>
+                <p>Last 30 runs from this tab. Closing or refreshing clears the log.</p>
+                {!history.length && (
+                  <div className="list-item">
+                    <Clock3 />
+                    Run your workflow to see its history.
+                  </div>
+                )}
+                {history.map((r, i) => (
+                  <div className="list-item" key={i}>
+                    {r.success ? <CircleCheck className="green" /> : <CircleX className="red" />}
+                    <span className="min-w-0">
+                      <b className="block truncate">{r.name}</b>
+                      <small>
+                        {r.success ? 'Success' : 'Failed'} · {r.rows} input rows
+                      </small>
+                    </span>
+                    <small className="ml-auto shrink-0">{r.time}</small>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <>
+                <h3>
+                  <Play />
+                  Try the sample
+                </h3>
+                <p>
+                  Run the preloaded workflow. The stipend rule sends 5 listings to Shortlist and 3 to
+                  Review later. Select a result tab to export its CSV. Stipends are monthly amounts in
+                  rupees.
+                </p>
+                <h3>
+                  <Waypoints />
+                  Build your own
+                </h3>
+                <p>
+                  Select a node to edit it. Drag from a right port to a left port to connect. Select a
+                  wire, then Disconnect to insert a new node. Every path must finish at a CSV output.
+                  Tap an output port and then an input port on touch screens.
+                </p>
+                <h3>
+                  <Save />
+                  Data and privacy
+                </h3>
+                <p>
+                  One draft with names, fields and rules is saved in this browser. Uploaded rows go to
+                  the server only when you run. The app does not persist CSV rows on the server. Use
+                  non-sensitive sample data. Reload to clear imported rows and results.
+                </p>
+                <h3>
+                  <RotateCcw />
+                  Shortcuts
+                </h3>
+                <p>
+                  Ctrl / ⌘ + Enter runs a workflow. Ctrl / ⌘ + Z undoes an edit. Add Shift to redo.
+                  Escape closes a panel.
+                </p>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)
