@@ -188,3 +188,83 @@ export function download(columns: string[], rows: string[][], name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
+
+// Project files contain only the editable graph. Unfinished branches are allowed
+// so a draft can travel between devices before its first successful run.
+function cleanGraph(g: Graph): Graph {
+  function check(ok: unknown): asserts ok {
+    if (!ok) throw Error('Invalid workflow. Check the nodes, connections and file version.')
+  }
+  const text = (value: unknown, max: number) => typeof value === 'string' && value.length <= max
+  check(
+    g &&
+      text(g.name, 54) &&
+      Number.isInteger(g.example) &&
+      samples[g.example] &&
+      typeof g.custom === 'boolean',
+  )
+  check(
+    Array.isArray(g.steps) &&
+      g.steps.length > 0 &&
+      g.steps.length <= 24 &&
+      Array.isArray(g.links) &&
+      g.links.length < g.steps.length,
+  )
+  const kinds = new Map<string, Kind>()
+  const steps = g.steps.map((s) => {
+    check(
+      s && text(s.id, 48) && /^[A-Za-z][\w-]*$/.test(s.id) && s.id !== 'trace' && !kinds.has(s.id),
+    )
+    check(
+      typeof s.kind === 'string' &&
+        Object.hasOwn(specs, s.kind) &&
+        (s.id === 'input') === (s.kind === 'source'),
+    )
+    check(text(s.name, 50) && [s.x, s.y].every((n) => Number.isFinite(n) && Math.abs(n) <= 1_000_000))
+    const step: Step = { id: s.id, name: s.name, kind: s.kind, x: s.x, y: s.y }
+    if (s.kind === 'split' || s.kind === 'unique') {
+      check(text(s.field, 80))
+      step.field = s.field
+    }
+    if (s.kind === 'split') {
+      check(typeof s.op === 'string' && Object.hasOwn(ops, s.op) && text(s.value, 128))
+      step.op = s.op
+      step.value = s.value
+    }
+    if (s.variant === 'yes' || s.variant === 'no') step.variant = s.variant
+    kinds.set(s.id, s.kind)
+    return step
+  })
+  check(kinds.has('input'))
+  const parents = new Map<string, string>()
+  const used = new Set<string>()
+  const links = g.links.map((link) => {
+    check(link && kinds.has(link.from) && kinds.has(link.to))
+    const { from, to, port } = link
+    const kind = kinds.get(from)
+    check(to !== 'input' && !parents.has(to) && kind !== 'output')
+    check(kind === 'split' ? ['yes', 'no'].includes(port) : port === 'out')
+    const key = from + ':' + port
+    check(!used.has(key))
+    used.add(key)
+    for (let id: string | undefined = from; id; id = parents.get(id)) check(id !== to)
+    parents.set(to, from)
+    return { from, to, port }
+  })
+  return { name: g.name, example: g.example, custom: g.custom, steps, links }
+}
+
+export function encodeWorkflow(graph: Graph) {
+  return JSON.stringify({ format: 'flowforge/1', graph: cleanGraph(graph) }, null, 2)
+}
+
+export function decodeWorkflow(raw: string): Graph {
+  let file
+  try {
+    file = JSON.parse(raw)
+  } catch {
+    throw Error('Choose a valid FlowForge JSON file.')
+  }
+  if (file?.format !== 'flowforge/1') throw Error('Unsupported workflow file version.')
+  return cleanGraph(file.graph)
+}

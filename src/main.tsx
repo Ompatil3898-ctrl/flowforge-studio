@@ -28,7 +28,17 @@ import '@fontsource-variable/manrope'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import '@xyflow/react/dist/style.css'
 import './style.css'
-import { parseFile, samples, template, type Sheet, type Graph, type Run, type Step } from './model'
+import {
+  encodeWorkflow,
+  decodeWorkflow,
+  parseFile,
+  samples,
+  template,
+  type Sheet,
+  type Graph,
+  type Run,
+  type Step,
+} from './model'
 import Canvas from './Canvas'
 import Inspector from './Inspector'
 import Preview from './Preview'
@@ -123,6 +133,36 @@ function App() {
       setFuture([...future, snap])
     }
     refit((x) => x + 1)
+  }
+  const workflowFile = useRef<HTMLInputElement>(null)
+  function exportGraph() {
+    try {
+      const blob = new Blob([encodeWorkflow(graph)], { type: 'application/json' })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = (graph.name.replace(/[^a-z0-9_-]+/gi, '-') || 'workflow') + '.flowforge.json'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    } catch (e) {
+      setModal(null)
+      error((e as Error).message)
+    }
+  }
+  async function importGraph(f: File) {
+    try {
+      if (f.size > 128 * 1024) throw Error('Workflow files must be under 128 KiB.')
+      const next = decodeWorkflow(await f.text())
+      commit({ graph: next, sheet: next.custom ? null : samples[next.example].sheet })
+      select(small() ? '' : (next.steps.find((s) => s.kind === 'split')?.id ?? 'input'))
+      refit((v) => v + 1)
+      setNotice({
+        text: next.custom ? 'Workflow loaded. Reopen your CSV to run.' : 'Workflow loaded.',
+      })
+    } catch (e) {
+      error((e as Error).message)
+    } finally {
+      setModal(null)
+    }
   }
   function load(index: number, blank = false) {
     const next = starter(index)
@@ -470,6 +510,34 @@ function App() {
                 <p>
                   Open a fresh example or start from a CSV. This replaces the current draft. Undo
                   restores it during this session.
+                </p>
+                <div className="flex gap-2">
+                  <button className="btn flex-1" disabled={busy} onClick={exportGraph}>
+                    Export workflow
+                  </button>
+                  <button
+                    className="btn flex-1"
+                    disabled={busy}
+                    onClick={() => workflowFile.current?.click()}
+                  >
+                    Import workflow
+                  </button>
+                </div>
+                <input
+                  hidden
+                  ref={workflowFile}
+                  type="file"
+                  accept=".json,application/json"
+                  aria-label="Open workflow JSON"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) void importGraph(f)
+                  }}
+                />
+                <p>
+                  Workflow JSON includes rules and field names. CSV rows and results stay out of the
+                  file.
                 </p>
                 {samples.map((s, i) => (
                   <button key={s.title} className="list-item" disabled={busy} onClick={() => load(i)}>

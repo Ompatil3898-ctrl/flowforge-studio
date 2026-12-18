@@ -13,6 +13,12 @@ Build a branching CSV workflow on a canvas, run it, and download the rows that r
 
 You can also start a new workflow in Templates. Upload a CSV with a header row, add a node, and connect the output port to an input port. On a phone, tap the two ports in order. Click a wire to disconnect it. Use the fit button to bring the entire graph into view.
 
+## Move a workflow between devices
+
+Open **Templates → Export workflow** to save a versioned JSON file, including unfinished branches. On another device, use **Templates → Import workflow**. Sample workflows reopen with synthetic data. Reopen your own CSV separately for custom workflows.
+
+The file includes field names, rule values, node names and positions. Review those before sharing. It excludes imported rows, results and history. Invalid imports leave the draft intact. Undo can reverse a successful import during the current session.
+
 ## What runs where
 
 - **Editor** — React, TypeScript, React Flow, Tailwind CSS and Vite. All fonts and icons ship with the app. The browser keeps one draft containing the workflow name, layout, column references and rule values.
@@ -43,7 +49,7 @@ npm run build
 npm run dev
 ```
 
-For an optional end-to-end check, run `npm run build` and `npm exec vite preview -- --port 5173` in one terminal. In a separate Python environment with Playwright and Chromium installed, run `python tests/ui_smoke.py`. The test uses browser contexts with desktop and mobile viewports. Set `CHROME_BIN` for a custom Chromium executable or `STUDIO_URL` for an existing test deployment.
+For an optional end-to-end check, run `npm run build` and `npm exec vite preview -- --host 127.0.0.1 --port 5173` in one terminal. In a separate Python environment with Playwright and Chromium installed, run `python tests/ui_smoke.py`. The test uses browser contexts with desktop and mobile viewports. Set `CHROME_BIN` for a custom Chromium executable or `STUDIO_URL` for an existing test deployment.
 
 ## Hosting
 

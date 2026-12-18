@@ -52,9 +52,21 @@ def desktop(browser):
     p.reload()
     expect(p.get_by_label("Value", exact=True)).to_have_value("20000")
     p.get_by_title("Templates", exact=True).click()
+    with p.expect_download() as archive:
+        p.get_by_text("Export workflow", exact=True).click()
+    saved = Path(archive.value.path()).read_bytes()
+    assert b"Northpixel" not in saved
     p.get_by_text("Stock monitor", exact=True).click()
     p.get_by_title("Run workflow (Ctrl Enter)").click()
     expect(p.locator(".tabs button small")).to_have_text(["5", "2", "3"])
+    p.get_by_title("Templates", exact=True).click()
+    p.get_by_label("Open workflow JSON").set_input_files({
+        "name": "draft.json", "mimeType": "application/json", "buffer": saved
+    })
+    expect(p.get_by_label("Value", exact=True)).to_have_value("20000")
+    run(p, ["2", "6"])
+    p.get_by_title("Undo (Ctrl Z)").click()
+    expect(p.get_by_title("Rename workflow")).to_have_text("Stock monitor")
     p.get_by_title("Templates", exact=True).click()
     p.get_by_role("dialog").get_by_text("Internship tracker", exact=True).click()
     p.locator('input[type=file]').set_input_files({
