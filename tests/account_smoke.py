@@ -1,0 +1,113 @@
+"""Exercise the Supabase client against intercepted fixtures. No account or email is created."""
+import os
+import time
+from uuid import uuid4
+from urllib.parse import urlparse
+
+from playwright.sync_api import sync_playwright, expect
+
+BASE = "https://flowforge.test.invalid"
+STUDIO = os.environ.get("STUDIO_URL", "http://127.0.0.1:5173")
+OWNER = str(uuid4())
+
+
+def exercise(browser):
+    page = browser.new_page(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True)
+    page.set_default_timeout(6000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    saved = {"workflow_snapshots": [], "run_summaries": []}
+    user = {"id": OWNER, "email": "person@example.invalid", "role": "authenticated"}
+    calls = []
+
+    def fixture(route):
+        request = route.request
+        path = urlparse(request.url).path
+        calls.append((request.method, path))
+        headers = {
+            "access-control-allow-origin": "*",
+            "access-control-allow-headers": "*",
+            "access-control-allow-methods": "POST, GET, DELETE, OPTIONS",
+        }
+
+        def reply(obj, status=200):
+            route.fulfill(json=obj, status=status, headers=headers)
+
+        if request.method == "OPTIONS":
+            reply({})
+        elif path == "/auth/v1/signup":
+            reply(user)
+        elif path == "/auth/v1/token":
+            reply({"user": user, "expires_in": 3600, "expires_at": int(time.time()) + 3600,
+                   "access_token": str(uuid4()), "refresh_token": str(uuid4()), "token_type": "bearer"})
+        elif path == "/auth/v1/user":
+            reply(user)
+        elif path == "/auth/v1/logout":
+            reply({})
+        elif path.startswith("/rest/v1/"):
+            entries = saved[path.split("/")[-1]]
+            if request.method == "GET":
+                assert f"owner_id=eq.{OWNER}" in request.url
+                reply(entries)
+            elif request.method == "POST":
+                data = request.post_data_json
+                assert data.pop("owner_id") == OWNER
+                assert "Northpixel" not in str(data)
+                entries.append({**data, "id": str(uuid4()), "created_at": "2026-04-15T12:10:00Z"})
+                reply([], 201)
+            elif request.method == "DELETE":
+                assert f"owner_id=eq.{OWNER}" in request.url
+                entries.clear()
+                reply([])
+            else:
+                reply({}, 400)
+        else:
+            reply({}, 404)
+
+    page.route(BASE + "/**", fixture)
+    page.goto(STUDIO)
+    open_dashboard = page.get_by_title("My workspace", exact=True)
+    dialog = page.get_by_role("dialog", name="My workspace")
+    open_dashboard.click()
+    dialog.get_by_text("Sign in", exact=True).click()
+    dialog.get_by_text("Create an account", exact=True).click()
+    dialog.get_by_label("Email").fill(user["email"])
+    dialog.get_by_label("Password").fill(str(uuid4()))
+    dialog.get_by_text("Create account", exact=True).click()
+    expect(dialog.get_by_role("status")).to_contain_text("confirmation email")
+    dialog.locator('button[type="submit"]').click()
+    expect(dialog).to_have_count(0)
+    page.get_by_title("Rename workflow").click()
+    page.get_by_label("Workflow name").fill("Private workflow")
+    page.get_by_label("Workflow name").press("Enter")
+    page.get_by_title("Run workflow (Ctrl Enter)").click()
+    expect(page.locator(".tabs button small")).to_have_text(["8", "5", "3"])
+    open_dashboard.click()
+    expect(dialog).to_contain_text("Private cloud")
+    dialog.get_by_text("Save snapshot", exact=True).click()
+    expect(dialog.get_by_title("Open Private workflow")).to_be_visible()
+    page.reload()
+    open_dashboard.click()
+    expect(dialog.get_by_title("Open Private workflow")).to_be_visible()
+    dialog.get_by_text("Run history").click()
+    expect(dialog.locator(".run-row")).to_contain_text("Private workflow")
+    dialog.get_by_text("Account", exact=True).click()
+    dialog.get_by_text("Sign out", exact=True).click()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_title("Rename workflow")).to_have_text("Internship tracker")
+    open_dashboard.click()
+    expect(dialog).to_contain_text("This browser")
+    expect(dialog.get_by_title("Open Private workflow")).to_have_count(0)
+    assert "Private workflow" not in page.evaluate("JSON.stringify(localStorage)")
+    assert not errors, errors
+    for endpoint in ("signup", "token", "logout"):
+        assert ("POST", "/auth/v1/" + endpoint) in calls
+    print("Account UI with intercepted Supabase responses passed. No remote auth or emails.")
+    page.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROME_BIN") or None)
+        exercise(browser)
+        browser.close()

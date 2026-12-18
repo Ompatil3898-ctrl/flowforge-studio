@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider } from '@xyflow/react'
 import {
   Check,
@@ -10,6 +10,7 @@ import {
   Clock3,
   CloudOff,
   FolderOpen,
+  PanelsTopLeft,
   LayoutGrid,
   LoaderCircle,
   PanelRightOpen,
@@ -42,6 +43,9 @@ import {
 import Canvas from './Canvas'
 import Inspector from './Inspector'
 import Preview from './Preview'
+import Dashboard from './Dashboard'
+import { useAccount, type Account } from './Account'
+import { deviceWorkspace, accountWorkspace } from './workspace'
 
 type Snapshot = { graph: Graph; sheet: Sheet | null }
 const storage = 'flowforge.studio.v1'
@@ -50,18 +54,26 @@ function starter(example = 0): Snapshot {
 }
 function readDraft(): Snapshot {
   try {
-    const graph: Graph = JSON.parse(localStorage.getItem(storage) || 'null')
-    if (graph?.steps?.some((s) => s.kind === 'source') && samples[graph.example])
+    const raw = localStorage.getItem(storage)
+    if (raw) {
+      const graph = decodeWorkflow(
+        JSON.stringify({ format: 'flowforge/1', graph: JSON.parse(raw) }),
+      )
       return { graph, sheet: graph.custom ? null : samples[graph.example].sheet }
+    }
   } catch {
     /* storage can be disabled */
   }
   return starter()
 }
 type Notice = { text: string; bad?: boolean }
-type RecordItem = { name: string; time: string; rows: number; success: boolean }
-function App() {
-  const [snap, setSnap] = useState(readDraft)
+function App({ account, accountUnavailable }: { account?: Account; accountUnavailable?: boolean }) {
+  const cloud = Boolean(account?.userId)
+  const workspace = useMemo(
+    () => (account?.userId ? accountWorkspace(account.client, account.userId) : deviceWorkspace()),
+    [account?.userId, account?.client],
+  )
+  const [snap, setSnap] = useState(() => (cloud ? starter() : readDraft()))
   const { graph, sheet } = snap
   const [selected, select] = useState(() => (window.innerWidth > 900 ? 'rule' : ''))
   const [past, setPast] = useState<Snapshot[]>([])
@@ -69,26 +81,29 @@ function App() {
   const [saved, setSaved] = useState(true)
   const [tab, change] = useState('input')
   const [fit, refit] = useState(0)
-  const [modal, setModal] = useState<'templates' | 'help' | 'history' | null>(null)
+  const [modal, setModal] = useState<'templates' | 'help' | 'history' | 'dashboard' | null>(null)
   const [run, setRun] = useState<Run | null>(null)
   const [busy, setBusy] = useState(false)
   const [invalid, setInvalid] = useState<{ id?: string; message: string } | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(
+    accountUnavailable ? { bad: true, text: 'Cloud unavailable. Using this browser only.' } : null,
+  )
   const [renaming, rename] = useState(false)
-  const [history, setHistory] = useState<RecordItem[]>([])
+  const [runRevision, setRunRevision] = useState(0)
   const file = useRef<HTMLInputElement>(null)
   const target = graph.steps.find((s) => s.id === selected)
   const small = () => window.innerWidth <= 900
   const error = (text: string) => setNotice({ text, bad: true })
   const upload = () => file.current?.click()
   useEffect(() => {
+    if (cloud) return
     try {
       localStorage.setItem(storage, JSON.stringify(graph))
       setSaved(true)
     } catch {
       setSaved(false)
     }
-  }, [graph])
+  }, [graph, cloud])
   useEffect(() => {
     if (!notice) return
     const t = setTimeout(() => setNotice(null), notice.bad ? 5500 : 3300)
@@ -213,15 +228,8 @@ function App() {
     setNotice(null)
     setRun(null)
     change('input')
-    const item = {
-      name: graph.name,
-      time: new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      }),
-      rows: sheet.rows.length,
-    }
+    const item = { name: graph.name, rows: sheet.rows.length }
+    let success = false
     try {
       const res = await fetch('/api/run', {
         method: 'POST',
@@ -241,21 +249,27 @@ function App() {
         setInvalid({ id: data.nodeId, message })
         error(message)
       } else {
+        success = true
         setRun(data)
         change(data.results[0].id)
         if (small()) select('')
         setNotice({ text: 'Run complete · ' + sheet.rows.length + ' rows processed' })
       }
-      setHistory((prev) => [{ ...item, success: res.ok }, ...prev.slice(0, 29)])
     } catch {
       error('Run unavailable. Check your connection and try again.')
-      setHistory((prev) => [{ ...item, success: false }, ...prev.slice(0, 29)])
     } finally {
       setBusy(false)
+      void workspace
+        .record({ ...item, success })
+        .then(() => setRunRevision((r) => r + 1))
+        .catch(() =>
+          error((success ? 'Run complete.' : 'Run failed.') + ' Could not save to run history.'),
+        )
     }
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (modal === 'dashboard' || modal === 'history') return
       if (e.key === 'Escape') {
         if (modal) setModal(null)
         else if (renaming) rename(false)
@@ -284,9 +298,9 @@ function App() {
           FlowForge
         </div>
         <span className="divider desktop" />
-        <button className="crumb desktop" onClick={() => setModal('templates')}>
+        <button className="crumb desktop" disabled={busy} onClick={() => setModal('dashboard')}>
           <FolderOpen size={16} />
-          Workflows
+          My workspace
         </button>
         <ChevronRight size={15} className="desktop faint" />
         {renaming ? (
@@ -319,15 +333,22 @@ function App() {
         <div
           className="save-state desktop"
           title={
-            saved
-              ? 'Workflow configuration saved in this browser. Uploaded rows stay in memory only.'
-              : 'Browser storage disabled'
+            cloud
+              ? 'Use My workspace to save a private snapshot.'
+              : saved
+                ? 'Workflow configuration saved in this browser. Uploaded rows stay in memory only.'
+                : 'Browser storage disabled'
           }
         >
-          {saved ? (
+          {cloud ? (
+            <button className="subtle" disabled={busy} onClick={() => setModal('dashboard')}>
+              <Save />
+              Save to account
+            </button>
+          ) : saved ? (
             <>
               <Check size={14} />
-              Saved
+              Draft on device
             </>
           ) : (
             <>
@@ -389,10 +410,23 @@ function App() {
           >
             <Waypoints />
           </button>
+          <button
+            className="ico"
+            title="My workspace"
+            disabled={busy}
+            onClick={() => setModal('dashboard')}
+          >
+            <PanelsTopLeft />
+          </button>
           <button className="ico" title="Templates" onClick={() => setModal('templates')}>
             <LayoutGrid />
           </button>
-          <button className="ico" title="Run history" onClick={() => setModal('history')}>
+          <button
+            className="ico"
+            title="Run history"
+            disabled={busy}
+            onClick={() => setModal('history')}
+          >
             <Clock3 />
           </button>
           <button className="ico mobile" title="Choose CSV file" disabled={busy} onClick={upload}>
@@ -484,141 +518,160 @@ function App() {
           </button>
         </div>
       )}
-      {modal && (
-        <div className="overlay" onClick={() => setModal(null)}>
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label={modal}
-            className="dialog"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="dialog-head">
-              <h2>
-                {modal === 'templates'
-                  ? 'Workflow templates'
-                  : modal === 'history'
-                    ? 'Run history'
-                    : 'Using FlowForge'}
-              </h2>
-              <button className="ico" autoFocus title="Close dialog" onClick={() => setModal(null)}>
-                <X />
-              </button>
-            </div>
-            {modal === 'templates' ? (
-              <>
-                <p>
-                  Open a fresh example or start from a CSV. This replaces the current draft. Undo
-                  restores it during this session.
-                </p>
-                <div className="flex gap-2">
-                  <button className="btn flex-1" disabled={busy} onClick={exportGraph}>
-                    Export workflow
-                  </button>
-                  <button
-                    className="btn flex-1"
-                    disabled={busy}
-                    onClick={() => workflowFile.current?.click()}
-                  >
-                    Import workflow
-                  </button>
-                </div>
-                <input
-                  hidden
-                  ref={workflowFile}
-                  type="file"
-                  accept=".json,application/json"
-                  aria-label="Open workflow JSON"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    e.target.value = ''
-                    if (f) void importGraph(f)
-                  }}
-                />
-                <p>
-                  Workflow JSON includes rules and field names. CSV rows and results stay out of the
-                  file.
-                </p>
-                {samples.map((s, i) => (
-                  <button key={s.title} className="list-item" disabled={busy} onClick={() => load(i)}>
-                    <s.icon />
-                    <span>
-                      <b>{s.title}</b>
-                      <small>{s.note}</small>
-                    </span>
-                    <ChevronRight className="ml-auto" />
-                  </button>
-                ))}
-                <button className="btn w-full mt-4" disabled={busy} onClick={() => load(0, true)}>
-                  <Plus size={16} />
-                  New workflow
+      {modal === 'dashboard' || modal === 'history' ? (
+        <Dashboard
+          workspace={workspace}
+          runRevision={runRevision}
+          graph={graph}
+          account={account}
+          initialView={modal === 'history' ? 'runs' : 'snapshots'}
+          restore={(next) => {
+            commit({ graph: next, sheet: next.custom ? null : samples[next.example].sheet })
+            select(small() ? '' : (next.steps.find((step) => step.kind === 'split')?.id ?? 'input'))
+            refit((v) => v + 1)
+            setModal(null)
+            setNotice({
+              text: next.custom
+                ? 'Snapshot restored. Reopen your CSV to run.'
+                : 'Snapshot restored.',
+            })
+          }}
+          close={() => setModal(null)}
+          templates={() => setModal('templates')}
+        />
+      ) : (
+        modal && (
+          <div className="overlay" onClick={() => setModal(null)}>
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-label={modal}
+              className="dialog"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="dialog-head">
+                <h2>{modal === 'templates' ? 'Workflow templates' : 'Using FlowForge'}</h2>
+                <button
+                  className="ico"
+                  autoFocus
+                  title="Close dialog"
+                  onClick={() => setModal(null)}
+                >
+                  <X />
                 </button>
-              </>
-            ) : modal === 'history' ? (
-              <>
-                <p>Last 30 runs from this tab. Closing or refreshing clears the log.</p>
-                {!history.length && (
-                  <div className="list-item">
-                    <Clock3 />
-                    Run your workflow to see its history.
+              </div>
+              {modal === 'templates' ? (
+                <>
+                  <p>
+                    Open a fresh example or start from a CSV. This replaces the current draft. Undo
+                    restores it during this session.
+                  </p>
+                  <div className="flex gap-2">
+                    <button className="btn flex-1" disabled={busy} onClick={exportGraph}>
+                      Export workflow
+                    </button>
+                    <button
+                      className="btn flex-1"
+                      disabled={busy}
+                      onClick={() => workflowFile.current?.click()}
+                    >
+                      Import workflow
+                    </button>
                   </div>
-                )}
-                {history.map((r, i) => (
-                  <div className="list-item" key={i}>
-                    {r.success ? <CircleCheck className="green" /> : <CircleX className="red" />}
-                    <span className="min-w-0">
-                      <b className="block truncate">{r.name}</b>
-                      <small>
-                        {r.success ? 'Success' : 'Failed'} · {r.rows} input rows
-                      </small>
-                    </span>
-                    <small className="ml-auto shrink-0">{r.time}</small>
-                  </div>
-                ))}
-              </>
-            ) : (
-              <>
-                <h3>
-                  <Play />
-                  Try the sample
-                </h3>
-                <p>
-                  Run the preloaded workflow. The stipend rule sends 5 listings to Shortlist and 3 to
-                  Review later. Select a result tab to export its CSV. Stipends are monthly amounts in
-                  rupees.
-                </p>
-                <h3>
-                  <Waypoints />
-                  Build your own
-                </h3>
-                <p>
-                  Select a node to edit it. Drag from a right port to a left port to connect. Select a
-                  wire, then Disconnect to insert a new node. Every path must finish at a CSV output.
-                  Tap an output port and then an input port on touch screens.
-                </p>
-                <h3>
-                  <Save />
-                  Data and privacy
-                </h3>
-                <p>
-                  One draft with names, fields and rules is saved in this browser. Uploaded rows go to
-                  the server only when you run. The app does not persist CSV rows on the server. Use
-                  non-sensitive sample data. Reload to clear imported rows and results.
-                </p>
-                <h3>
-                  <RotateCcw />
-                  Shortcuts
-                </h3>
-                <p>
-                  Ctrl / ⌘ + Enter runs a workflow. Ctrl / ⌘ + Z undoes an edit. Add Shift to redo.
-                  Escape closes a panel.
-                </p>
-              </>
-            )}
-          </section>
-        </div>
+                  <input
+                    hidden
+                    ref={workflowFile}
+                    type="file"
+                    accept=".json,application/json"
+                    aria-label="Open workflow JSON"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      e.target.value = ''
+                      if (f) void importGraph(f)
+                    }}
+                  />
+                  <p>
+                    Workflow JSON includes rules and field names. CSV rows and results stay out of
+                    the file.
+                  </p>
+                  {samples.map((s, i) => (
+                    <button
+                      key={s.title}
+                      className="list-item"
+                      disabled={busy}
+                      onClick={() => load(i)}
+                    >
+                      <s.icon />
+                      <span>
+                        <b>{s.title}</b>
+                        <small>{s.note}</small>
+                      </span>
+                      <ChevronRight className="ml-auto" />
+                    </button>
+                  ))}
+                  <button className="btn w-full mt-4" disabled={busy} onClick={() => load(0, true)}>
+                    <Plus size={16} />
+                    New workflow
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h3>
+                    <Play />
+                    Try the sample
+                  </h3>
+                  <p>
+                    Run the preloaded workflow. The stipend rule sends 5 listings to Shortlist and 3
+                    to Review later. Select a result tab to export its CSV. Stipends are monthly
+                    amounts in rupees.
+                  </p>
+                  <h3>
+                    <Waypoints />
+                    Build your own
+                  </h3>
+                  <p>
+                    Select a node to edit it. Drag from a right port to a left port to connect.
+                    Select a wire, then Disconnect to insert a new node. Every path must finish at a
+                    CSV output. Tap an output port and then an input port on touch screens.
+                  </p>
+                  <h3>
+                    <Save />
+                    Data and privacy
+                  </h3>
+                  <p>
+                    {cloud
+                      ? 'Use My workspace to save a snapshot before refreshing. Your private editor does not autosave.'
+                      : 'One draft autosaves in this browser. Use My workspace to keep versions.'}{' '}
+                    Snapshots include field names and rule values. The last 30 run summaries include
+                    names, times, row counts and status. You can clear them in Run history. Imported
+                    rows go to the server only to run a workflow. Reload to clear rows and results.
+                  </p>
+                  <h3>
+                    <RotateCcw />
+                    Shortcuts
+                  </h3>
+                  <p>
+                    Ctrl / ⌘ + Enter runs a workflow. Ctrl / ⌘ + Z undoes an edit. Add Shift to
+                    redo. Escape closes a panel.
+                  </p>
+                </>
+              )}
+            </section>
+          </div>
+        )
       )}
     </main>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+function Studio() {
+  const { ready, account, failed } = useAccount()
+  if (!ready)
+    return (
+      <p role="status" className="empty">
+        Opening FlowForge…
+      </p>
+    )
+  // Never carry one user's editor, undo stack or imported data into another session.
+  return <App key={account?.userId ?? 'guest'} account={account} accountUnavailable={failed} />
+}
+createRoot(document.getElementById('root')!).render(<Studio />)

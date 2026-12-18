@@ -1,0 +1,315 @@
+dialog.dashboard {
+  color: inherit;
+  margin: auto;
+  padding: 0;
+  width: min(580px, 94vw);
+  max-height: 88dvh;
+  overscroll-behavior: contain;
+}
+.dashboard::backdrop {
+  background: #070811aa;
+  backdrop-filter: blur(5px);
+}
+.dashboard-body {
+  padding: 24px;
+}
+.dashboard h2 {
+  font-size: 23px;
+  letter-spacing: -0.8px;
+}
+.workspace-location,
+.dash-actions,
+.dash-tabs,
+.dash-tabs button,
+.draft-card,
+.draft-info,
+.draft-mark,
+.snapshot-row,
+.snapshot-main,
+.dash-subhead,
+.find-snapshot,
+.confirm-save,
+.dash-alert,
+.dash-feedback,
+.run-summary,
+.dash-empty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.workspace-location {
+  color: #bba7ff;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+  gap: 6px;
+}
+.dash-tabs {
+  border-bottom: 1px solid #323343;
+  gap: 18px;
+  margin: 14px 0 18px;
+}
+.dash-tabs button {
+  padding: 10px 0;
+  font-weight: 670;
+  gap: 6px;
+  color: #a7a8bf;
+  border-bottom: 2px solid transparent;
+}
+.dash-tabs button[aria-pressed='true'] {
+  color: #c5afff;
+  border-bottom-color: #b198ff;
+}
+.dash-tabs b {
+  color: #c4c6db;
+  background: #303141;
+  font: 11px var(--mono);
+  border-radius: 6px;
+  padding: 2px 5px;
+}
+.dash-tabs button:last-child {
+  margin-left: auto;
+}
+.draft-card,
+.run-summary {
+  border: 1px solid #484160;
+  padding: 16px;
+  border-radius: 13px;
+  background: linear-gradient(110deg, #29273f, #211f32);
+  justify-content: space-between;
+}
+.draft-info {
+  min-width: 0;
+  gap: 12px;
+}
+.draft-mark {
+  background: #3b315b;
+  border: 1px solid #534679;
+  width: 39px;
+  height: 39px;
+  border-radius: 11px;
+  color: #cbbaff;
+  justify-content: center;
+  flex: none;
+}
+.dashboard strong,
+.dashboard small {
+  display: block;
+}
+.dashboard strong {
+  font-weight: 730;
+  font-size: 14px;
+}
+.dashboard small,
+.dashboard time,
+.dash-subhead {
+  font-size: 11.5px;
+  color: #aeb0c6;
+  font-weight: 560;
+}
+.dashboard p {
+  color: #adafc6;
+  font-size: 12.5px;
+  margin: 12px 0 17px;
+}
+.dash-subhead {
+  justify-content: space-between;
+  padding: 0 0 10px;
+  gap: 4px;
+}
+.find-snapshot {
+  background: #12131c;
+  border: 1px solid #323448;
+  padding: 0 11px;
+  border-radius: 9px;
+  height: 34px;
+}
+.find-snapshot:focus-within {
+  border-color: var(--violet);
+}
+.find-snapshot input {
+  width: 140px;
+  outline: none;
+  color: #f6f4ff;
+  font-size: 13px;
+}
+.snapshot-row {
+  padding: 10px 0;
+  gap: 11px;
+  border-top: 1px solid #30313e;
+}
+.snapshot-main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  gap: 12px;
+  padding: 5px 4px;
+  border-radius: 8px;
+  white-space: normal;
+}
+.snapshot-main svg {
+  color: var(--violet);
+}
+.snapshot-main:hover {
+  background: #252537;
+}
+.snapshot-row small {
+  margin-top: 3px;
+}
+.snapshot-row button.danger {
+  background: #43202b;
+  color: #ff99a5;
+  border-color: #633740;
+}
+.confirm-save .btn {
+  font-size: 12px;
+  height: 31px;
+  padding: 0 10px;
+}
+.run-row > svg,
+.run-row time {
+  flex: none;
+}
+.run-row time {
+  margin-left: auto;
+  font: 11px var(--mono);
+}
+.run-summary > div {
+  flex: 1;
+  text-align: center;
+}
+.run-summary > div + div {
+  border-left: 1px solid #46455b;
+}
+.run-summary strong {
+  font-size: 23px;
+}
+.dash-return {
+  margin: 12px auto 0;
+}
+.dash-feedback,
+.dash-alert {
+  border-radius: 8px;
+  font-size: 12px;
+  color: #7ee4be;
+  background: #173031;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.dash-alert {
+  color: #ff9eab;
+  background: #42212a;
+  justify-content: space-between;
+}
+.dash-empty {
+  flex-direction: column;
+  padding: 26px 10px;
+  color: var(--muted);
+  border: 1px dashed #3e3f52;
+  border-radius: 12px;
+}
+.dash-empty svg {
+  color: #9890be;
+}
+.account-box {
+  margin: 0 auto;
+  padding: 12px 0;
+  max-width: 360px;
+}
+.account-box > svg {
+  color: var(--violet);
+}
+.account-box h3 {
+  margin-top: 8px;
+  font-size: 17px;
+}
+.account-box label,
+.account-box input {
+  display: block;
+  width: 100%;
+}
+.account-box label {
+  margin-top: 12px;
+}
+.account-box input {
+  background: #12131c;
+  border: 1px solid #363848;
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 16px;
+  margin: 5px 0;
+}
+.account-box button {
+  width: 100%;
+  margin-top: 12px;
+}
+.account-box .account-email,
+.dash-alert {
+  overflow-wrap: anywhere;
+}
+.dashboard .btn.primary svg {
+  margin-right: 6px;
+}
+@media (max-width: 540px) {
+  .dashboard-body {
+    padding: 17px;
+  }
+  .draft-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .draft-card button {
+    width: 100%;
+  }
+  .dash-tabs {
+    gap: 14px;
+    font-size: 12px;
+  }
+  .dash-tabs button {
+    gap: 4px;
+  }
+  .dash-tabs b {
+    display: none;
+  }
+  .snapshot-row {
+    flex-wrap: wrap;
+  }
+  .snapshot-row .confirm-save {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .snapshot-main small {
+    font-size: 11px;
+  }
+  .run-row time {
+    font: 10px var(--mono);
+  }
+  .run-row span {
+    flex: 1;
+  }
+  .dashboard h2 {
+    font-size: 20px;
+  }
+  .find-snapshot input {
+    width: 122px;
+  }
+  .dashboard .dash-subhead {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 380px) {
+  .dash-tabs button svg {
+    display: none;
+  }
+  .dash-tabs {
+    gap: 10px;
+  }
+  .run-summary {
+    padding: 12px 5px;
+  }
+  .run-summary small {
+    font-size: 10px;
+  }
+}

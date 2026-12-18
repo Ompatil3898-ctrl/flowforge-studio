@@ -13,6 +13,14 @@ Build a branching CSV workflow on a canvas, run it, and download the rows that r
 
 You can also start a new workflow in Templates. Upload a CSV with a header row, add a node, and connect the output port to an input port. On a phone, tap the two ports in order. Click a wire to disconnect it. Use the fit button to bring the entire graph into view.
 
+## Keep versions and review runs
+
+Open **My workspace** from the header or the panel icon in the navigation bar. **Save snapshot** keeps a separate version of the editor, including unfinished branches. Change a rule, save again, then search by name and reopen an earlier version. Undo reverses a restore. You can keep 40 versions and remove individual ones with confirmation.
+
+**Run history** shows the last 30 attempts, newest first. It counts successful runs and input rows for that window. Clearing history leaves snapshots intact. Guests use this browser's storage. Anyone using the same browser profile can see guest data. Use **Templates → Export workflow** for an independent backup.
+
+Snapshots contain the workflow name, node layout, rules and field names. Run summaries contain a name, timestamp, row count and success flag. Neither includes imported CSV rows or output rows. Reopen your CSV when restoring a custom workflow.
+
 ## Search a result
 
 Open **Search rows** on an input or output tab. Search checks all columns across every page and keeps the original row numbers for that tab. The output toolbar exports just the matches while a query is active. Escape clears the search. Node counts and the underlying workflow stay unchanged.
@@ -25,10 +33,10 @@ The file includes field names, rule values, node names and positions. Review tho
 
 ## What runs where
 
-- **Editor** — React, TypeScript, React Flow, Tailwind CSS and Vite. All fonts and icons ship with the app. The browser keeps one draft containing the workflow name, layout, column references and rule values.
-- **Execution** — Express handles `POST /api/run` on Node.js 24. Vite mounts the same handler for development and preview. Vercel hosts it as a function. No separate running machine, credentials, database or paid API is needed for this version.
+- **Editor** — React, TypeScript, React Flow, Tailwind CSS and Vite. All fonts and icons ship with the app. The guest editor autosaves one draft. Snapshots are explicit saves.
+- **Execution** — Express handles `POST /api/run` on Node.js 24. Vite mounts the same handler for development and preview. Vercel hosts it as a function. Guest mode needs no separate machine, database credentials or external service.
 - **Engine** — `engine/flow.mjs` accepts a bounded tree of operations. A row travels down just one path at each split, so fan-out cannot multiply the dataset. Run order and per-port counts come from the server. The engine does not run user-supplied code or contact external services.
-- **Data** — Files are parsed in the browser. Run sends the parsed rows and rules to the API. The application does not write these rows to disk, database or its logs. Responses use `no-store`. Closing or refreshing clears the imported rows, results and tab history. Reopen the CSV to reuse the draft. Use non-sensitive data on the public demo.
+- **Data** — Files are parsed in the browser. Run sends the parsed rows and rules to the API. The application does not write these rows to disk, database or its logs. Responses use `no-store`. Closing or refreshing clears imported rows, results and undo history. Snapshots and run summaries persist. Reopen the CSV to reuse the draft. Use non-sensitive data on the public demo.
 
 ## Node behavior
 
@@ -40,7 +48,7 @@ The file includes field names, rule values, node names and positions. Review tho
 | Deduplicate | Retains the first row for each normalized key. Blank keys are preserved. |
 | CSV output | Collects rows in input order. CSV exports include headers and guard against spreadsheet formula prefixes. |
 
-Workflows support up to 24 nodes with one wire per port. Each branch must end at a CSV output. External requests, loops, joins, accounts, background schedules, shared database storage and AI inference are outside this first release. Runs are manual. The API limits the full JSON request to 768 KiB.
+Workflows support up to 24 nodes with one wire per port. Each branch must end at a CSV output. Runs are manual. The engine supports the five node types above. It does not schedule background jobs, share editing access, call third-party services or perform AI inference. The API limits the full JSON request to 768 KiB.
 
 ## Filter rupee amounts
 
@@ -48,9 +56,17 @@ Try a threshold of `₹15,000` in the internship template. Both numeric comparis
 
 Only numeric comparisons normalize the amount. Output keeps the original cell text. Invalid grouping such as `1,50` routes a cell to **No** and raises a validation error when used as a threshold. No currency conversion is performed.
 
+## Optional account workspace
+
+Without configuration the app opens in guest mode and hides account controls. To enable private cross-device saves in a separate Supabase project, apply [database/workspace.sql](database/workspace.sql) once to an empty database. Set the Auth site URL to the app origin and allow the exact confirmation redirect. Configure a working email provider if public signups require confirmation. Supabase's [default SMTP service](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients.
+
+Set the build variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` using the project URL and a publishable key. Rebuild the app. Both values are visible to the browser. Never use an administrative key. Row-level policies authorize each signed-in account against its own snapshots and summaries. The database assigns timestamps, caps saved versions and prunes old run summaries separately for each account.
+
+Sign in from **My workspace**. Cloud editors start fresh and save only explicit snapshots plus run summaries. Signing out clears the editor and returns to the guest draft. To move a guest workflow into an account, export it before signing in, import the JSON, then save a snapshot.
+
 ## Development and verification
 
-Use Node.js 24 and npm. No environment file is required.
+Use Node.js 24 and npm. No environment file is required for guest mode.
 
 ```sh
 npm ci
@@ -60,6 +76,15 @@ npm run dev
 ```
 
 For an optional end-to-end check, run `npm run build` and `npm exec vite preview -- --host 127.0.0.1 --port 5173` in one terminal. In a separate Python environment with Playwright and Chromium installed, run `python tests/ui_smoke.py`. The test uses browser contexts with desktop and mobile viewports. Set `CHROME_BIN` for a custom Chromium executable or `STUDIO_URL` for an existing test deployment.
+
+The Node suite runs the SQL bootstrap in a disposable PostgreSQL instance via PGlite. It simulates Supabase roles and user IDs and tests the real grants, limits and row-level policies.
+
+To check the account interface without creating a user, run this separate test build and preview in a shell. In another terminal run `python tests/account_smoke.py`. Playwright intercepts auth and database traffic for the reserved test hostname. These fixtures test client behavior. Live verification still requires a configured Supabase project and a real signup.
+
+```sh
+VITE_SUPABASE_URL=https://flowforge.test.invalid VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_fixture npm run build -- --outDir dist/account-test
+npm exec vite preview -- --outDir dist/account-test --host 127.0.0.1 --port 5173
+```
 
 ## Hosting
 
