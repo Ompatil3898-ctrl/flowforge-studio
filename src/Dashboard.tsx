@@ -220,7 +220,7 @@ export default function Dashboard({
           </div>
         )}
         {view === 'account' && account ? (
-          <AccountPanel account={account} />
+          <AccountPanel account={account} openGuest={() => switchView('snapshots')} />
         ) : !collection ? (
           !issue && <p>Opening workspace…</p>
         ) : view === 'team' && account?.userId ? (

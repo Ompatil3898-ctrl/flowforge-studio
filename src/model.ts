@@ -314,6 +314,15 @@ export function encodeWorkflow(graph: Graph) {
   return JSON.stringify({ format: 'flowforge/1', graph: cleanGraph(graph) }, null, 2)
 }
 
+export function downloadWorkflow(graph: Graph) {
+  const blob = new Blob([encodeWorkflow(graph)], { type: 'application/json' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = (graph.name.replace(/[^a-z0-9_-]+/gi, '-') || 'workflow') + '.flowforge.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
 export function decodeWorkflow(raw: string): Graph {
   let file
   try {

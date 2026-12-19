@@ -409,3 +409,16 @@ nav .ico.armed::after {
   .daily .draft-mark {display:none}
   .daily .draft-card strong {font-size: 12px}
 }
+
+.signup-note, .team-export {
+  margin: 14px 0;
+  border: 1px solid #474362;
+  background: #232238;
+  border-radius: 12px;
+  color: #e0dafa;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.signup-note p, .team-export p {margin: 6px 0 0; line-height: 1.5}
+.team-export summary {cursor: pointer; font-weight: 650}
+.team-export .btn {margin-top: 12px; max-width: 100%; height: auto; padding: 10px; white-space: normal}

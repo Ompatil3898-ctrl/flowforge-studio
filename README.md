@@ -104,9 +104,13 @@ Set the build variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` 
 
 Sign in from **My workspace**. Cloud editors start fresh and save explicit snapshots, run summaries and opted-in daily inputs. Signing out clears the editor and returns to the guest draft. To move a guest workflow into an account, export it before signing in, import the JSON, then save a snapshot.
 
+The signup screen defaults to a team-only delivery notice with an option to continue on this device. Set `VITE_PUBLIC_SIGNUP=true` at build time only after verifying public confirmation delivery. This flag hides the notice. Supabase still controls registration and delivery.
+
 ## Share a saved version
 
 In **My workspace → Team**, copy your FlowForge ID and give it to a collaborator. The owner chooses an exact saved version and grants read access to the collaborator’s ID. Review the workflow rules and field names before sharing. No invitation email is sent.
+
+For teammates without an account, select a saved version in **Team → Teammate without an account? → Download selected version**. Review the rules, labels and field names before passing on the JSON. The recipient can use **Templates → Import workflow** as a guest. This transfers an independent copy with no CSV rows, run history or account IDs. Downloads cannot be revoked.
 
 Each version allows ten recipients. **Shared with me** lists the newest 40 incoming versions. Refresh to see changes. A recipient opens a copy, supplies their own CSV for a custom workflow, and can save a new version in their own account. Only the original owner can grant access to the original version. Recipients can leave and owners can revoke. This stops future reads of the original. It cannot recall copies already opened or saved. Run history stays private.
 

@@ -1,4 +1,5 @@
 """Exercise the Supabase client against intercepted fixtures. No account or email is created."""
+import json
 import os
 import time
 from uuid import uuid4
@@ -105,6 +106,12 @@ def exercise(browser):
     open_dashboard.click()
     dialog.get_by_text("Sign in", exact=True).click()
     dialog.get_by_text("Create an account", exact=True).click()
+    expect(dialog.get_by_text("Team signup only")).to_be_visible()
+    dialog.get_by_text("Continue in this browser").click()
+    expect(dialog.get_by_text("Save snapshot", exact=True)).to_be_visible()
+    assert not any(path == "/auth/v1/signup" for method, path in calls)
+    dialog.get_by_text("Sign in", exact=True).click()
+    dialog.get_by_text("Create an account", exact=True).click()
     dialog.get_by_label("Email").fill(user["email"])
     dialog.get_by_label("Password").fill(str(uuid4()))
     dialog.get_by_text("Create account", exact=True).click()
@@ -144,6 +151,29 @@ def exercise(browser):
     expect(dialog.get_by_title("Open Private workflow")).to_be_visible()
     dialog.get_by_text("Team", exact=True).click()
     expect(dialog.get_by_title("Open copy of Private workflow")).to_be_visible()
+    dialog.get_by_text("Teammate without an account?").click()
+    with page.expect_download() as event:
+        dialog.get_by_text("Download selected version").click()
+    export = event.value
+    assert export.suggested_filename == "Private-workflow.flowforge.json"
+    contents = export.path().read_bytes()
+    assert json.loads(contents) == saved["workflow_snapshots"][0]["document"]
+    for private in (OWNER, MEMBER, user["email"], "Northpixel", "run_summaries"):
+        assert private.encode() not in contents
+    assert not grants
+    guest = browser.new_page(viewport={"width": 1366, "height": 900})
+    guest.set_default_timeout(6000)
+    guest.route(BASE + "/**", lambda route: route.abort())
+    guest.goto(STUDIO)
+    guest.get_by_title("Templates", exact=True).click()
+    guest.get_by_label("Open workflow JSON").set_input_files({
+        "name": export.suggested_filename, "mimeType": "application/json", "buffer": contents,
+    })
+    expect(guest.get_by_title("Rename workflow")).to_have_text("Private workflow")
+    guest.get_by_title("Run workflow (Ctrl Enter)").click()
+    expect(guest.locator(".tabs button small")).to_have_text(["8", "5", "3"])
+    guest.close()
+    print("Mobile owner snapshot opened and ran in a separate desktop guest context.")
     dialog.get_by_label("Teammate’s FlowForge ID").fill(OWNER)
     dialog.get_by_text("Grant read access").click()
     expect(dialog.get_by_role("alert")).to_contain_text("another member")
@@ -155,7 +185,7 @@ def exercise(browser):
     dialog.get_by_text("Revoke", exact=True).click()
     expect(dialog.get_by_role("status")).to_contain_text("Access revoked")
     assert not grants
-    dialog.get_by_text("Run history").click()
+    dialog.get_by_role("button", name="Run history").click()
     expect(dialog.locator(".run-row")).to_contain_text("Private workflow")
     dialog.get_by_text("Account", exact=True).click()
     dialog.get_by_text("Sign out", exact=True).click()

@@ -31,7 +31,7 @@ import '@fontsource/ibm-plex-mono/latin-500.css'
 import '@xyflow/react/dist/style.css'
 import './style.css'
 import {
-  encodeWorkflow,
+  downloadWorkflow,
   branches,
   decodeWorkflow,
   parseFile,
@@ -162,12 +162,7 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
   const workflowFile = useRef<HTMLInputElement>(null)
   function exportGraph() {
     try {
-      const blob = new Blob([encodeWorkflow(graph)], { type: 'application/json' })
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(blob)
-      a.download = (graph.name.replace(/[^a-z0-9_-]+/gi, '-') || 'workflow') + '.flowforge.json'
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+      downloadWorkflow(graph)
     } catch (e) {
       setModal(null)
       error((e as Error).message)

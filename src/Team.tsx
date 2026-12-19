@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Copy, FileInput, Share2, Users, RefreshCw } from 'lucide-react'
+import { Copy, Download, FileInput, Share2, Users, RefreshCw } from 'lucide-react'
 import type { Account } from './Account'
 import type { Version } from './workspace'
-import { decodeWorkflow, type Graph } from './model'
+import { decodeWorkflow, downloadWorkflow, type Graph } from './model'
 
 type Props = {
   account: Account
@@ -216,6 +216,31 @@ export default function Team({ account, snapshots, restore }: Props) {
               </button>
             </div>
           ))}
+          <details className="team-export">
+            <summary>Teammate without an account?</summary>
+            <p>
+              Download the selected version and review its rules and field names before sharing. CSV
+              rows and run history stay out of the file. Anyone with the file can keep a copy. You
+              cannot revoke it.
+            </p>
+            <button
+              type="button"
+              className="btn"
+              disabled={saving}
+              onClick={() => {
+                fail('')
+                try {
+                  downloadWorkflow(snapshot.document.graph)
+                } catch {
+                  fail('Could not export this version. Refresh the workspace and try again.')
+                }
+              }}
+            >
+              <Download size={15} />
+              Download selected version
+            </button>
+            <p>Open Templates → Import workflow to use the file as a guest.</p>
+          </details>
         </form>
       ) : (
         <p>Save a snapshot to start sharing.</p>

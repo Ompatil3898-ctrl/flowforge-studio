@@ -45,7 +45,13 @@ export function useAccount() {
   return state
 }
 
-export default function AccountPanel({ account }: { account: Account }) {
+export default function AccountPanel({
+  account,
+  openGuest,
+}: {
+  account: Account
+  openGuest: () => void
+}) {
   const [signup, setSignup] = useState(false)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
@@ -127,6 +133,18 @@ export default function AccountPanel({ account }: { account: Account }) {
         Use private snapshots across devices. Your guest draft stays in this browser. Signing in
         opens a separate editor and clears imported CSV rows.
       </p>
+      {signup && import.meta.env.VITE_PUBLIC_SIGNUP !== 'true' && (
+        <aside className="signup-note">
+          <strong>Team signup only</strong>
+          <p>
+            Confirmation emails go to Supabase project team members. Guests can save on this device
+            and import workflow files from Templates.
+          </p>
+          <button className="btn" type="button" disabled={pending} onClick={openGuest}>
+            Continue in this browser
+          </button>
+        </aside>
+      )}
       <label>
         Email
         <input name="email" autoComplete="email" type="email" maxLength={254} required />
