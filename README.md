@@ -115,6 +115,8 @@ npm run dev
 
 For an optional end-to-end check, run `npm run build` and `npm exec vite preview -- --host 127.0.0.1 --port 5173` in one terminal. In a separate Python environment with Playwright and Chromium installed, run `python tests/ui_smoke.py`. The test uses browser contexts with desktop and mobile viewports. Run `python tests/schedule_smoke.py` against the same preview to test timers with browser clock controls. Set `CHROME_BIN` for a custom Chromium executable or `STUDIO_URL` for an existing test deployment.
 
+For a configured release, run `node checks/workspace.mjs` with the two build variables in the environment. The Vercel build performs this check before compiling. It reads public Auth settings and requests zero rows from each private table as a guest. A misconfigured host, invalid key or an unexpected permission response stops the build. It never signs up a user, sends mail or reads workflow data. A successful check still needs a live account test to establish that a particular user can sign in.
+
 The Node suite runs the SQL bootstrap in a disposable PostgreSQL instance via PGlite. It simulates Supabase roles and user IDs and tests the real grants, limits and row-level policies.
 
 To check the account interface without creating a user, run this separate test build and preview in a shell. In another terminal run `python tests/account_smoke.py`. Playwright intercepts auth and database traffic for the reserved test hostname. These fixtures test client behavior. Live verification still requires a configured Supabase project and a real signup.
@@ -126,6 +128,6 @@ npm exec vite preview -- --outDir dist/account-test --host 127.0.0.1 --port 5173
 
 ## Hosting
 
-The project includes a Vite build and a Vercel function. Use the repository root, Node 24, the build command `npm run build` and the output directory `dist`. Keep the API on the same origin as the editor. Static file hosting alone cannot run the engine.
+The project includes a Vite build and a Vercel function. Use the repository root, Node 24, the build command `node checks/workspace.mjs && npm run build` and the output directory `dist`. Keep the API on the same origin as the editor. Static file hosting alone cannot run the engine.
 
 React Flow provides the canvas. Papa Parse handles CSV. Icons come from Lucide and fonts from Fontsource (Manrope and IBM Plex Mono). See the package lock for versions and dependency licenses.
