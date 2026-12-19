@@ -1,3 +1,5 @@
+import limits from '../engine/limits.json' with { type: 'json' }
+export { limits }
 import outliers from '../engine/outliers.json' with { type: 'json' }
 import delivery from '../engine/delivery.json' with { type: 'json' }
 import Papa from 'papaparse'
@@ -10,6 +12,7 @@ import {
   Table2,
   ChartScatter,
   ScanSearch,
+  Waypoints,
 } from 'lucide-react'
 
 export const specs = {
@@ -34,6 +37,9 @@ export const specs = {
     tone: 'peach',
     hint: 'Keep the first entry per key',
   },
+  switch: { label: 'Switch', icon: GitFork, tone: 'violet', hint: 'Route two exact values and a fallback' },
+  merge: { label: 'Merge', icon: Waypoints, tone: 'mint', hint: 'Combine branches in input row order' },
+  transform: { label: 'Transform', icon: Scissors, tone: 'cyan', hint: 'Change text in one column' },
   output: { label: 'CSV output', icon: Table2, tone: 'blue', hint: 'Collect results for export' },
 }
 export const ops = {
@@ -54,12 +60,31 @@ export type Step = {
   field?: string
   op?: Operator
   value?: string
+  value2?: string
+  mode?: 'upper' | 'lower' | 'set'
   variant?: 'yes' | 'no'
 }
 export type Link = { from: string; port: string; to: string }
 export type Graph = { name: string; steps: Step[]; links: Link[]; example: number; custom: boolean }
 export function branches(kind: Kind) {
   return kind === 'split' || kind === 'cluster' || kind === 'outlier'
+}
+export function outputPorts(kind: Kind): string[] {
+  return kind === 'switch' ? ['case1', 'case2', 'other'] : branches(kind) ? ['yes', 'no'] : kind === 'output' ? [] : ['out']
+}
+export function usesField(kind: Kind) {
+  return branches(kind) || kind === 'unique' || kind === 'switch' || kind === 'transform'
+}
+export function createsCycle(links: Link[], from: string, to: string) {
+  const pending = [to], seen = new Set<string>()
+  while (pending.length) {
+    const id = pending.pop()!
+    if (id === from) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    for (const link of links) if (link.from === id) pending.push(link.to)
+  }
+  return false
 }
 export type Sheet = { columns: string[]; rows: string[][]; filename: string }
 export type Run = {
@@ -72,7 +97,7 @@ export type Run = {
   }[]
   results: { id: string; rows: string[][] }[]
 }
-export const palette: Kind[] = ['split', 'cluster', 'outlier', 'trim', 'unique', 'output']
+export const palette: Kind[] = ['split', 'cluster', 'outlier', 'trim', 'unique', 'switch', 'merge', 'transform', 'output']
 export const samples = [
   {
     title: 'Internship tracker',
@@ -169,6 +194,8 @@ export const samples = [
   title: string
   field: string
   value?: string
+  value2?: string
+  mode?: 'upper' | 'lower' | 'set'
   op?: Operator
   rule: string
   yes: string
@@ -260,9 +287,9 @@ function cleanGraph(g: Graph): Graph {
   check(
     Array.isArray(g.steps) &&
       g.steps.length > 0 &&
-      g.steps.length <= 24 &&
+      g.steps.length <= limits.nodes &&
       Array.isArray(g.links) &&
-      g.links.length < g.steps.length,
+      g.links.length <= limits.links,
   )
   const kinds = new Map<string, Kind>()
   const steps = g.steps.map((s) => {
@@ -278,7 +305,7 @@ function cleanGraph(g: Graph): Graph {
       text(s.name, 50) && [s.x, s.y].every((n) => Number.isFinite(n) && Math.abs(n) <= 1_000_000),
     )
     const step: Step = { id: s.id, name: s.name, kind: s.kind, x: s.x, y: s.y }
-    if (branches(s.kind) || s.kind === 'unique') {
+    if (usesField(s.kind)) {
       check(text(s.field, 80))
       step.field = s.field
     }
@@ -287,24 +314,38 @@ function cleanGraph(g: Graph): Graph {
       step.op = s.op
       step.value = s.value
     }
+    if (s.kind === 'switch' || s.kind === 'transform') {
+      check(text(s.value, 128))
+      step.value = s.value
+    }
+    if (s.kind === 'switch') {
+      check(text(s.value2, 128))
+      step.value2 = s.value2
+    }
+    if (s.kind === 'transform') {
+      check(s.mode && ['upper', 'lower', 'set'].includes(s.mode))
+      step.mode = s.mode
+    }
     if (s.variant === 'yes' || s.variant === 'no') step.variant = s.variant
     kinds.set(s.id, s.kind)
     return step
   })
   check(kinds.has('input'))
-  const parents = new Map<string, string>()
+  const accepted: Link[] = []
+  const incoming = new Set<string>()
   const used = new Set<string>()
   const links = g.links.map((link) => {
     check(link && kinds.has(link.from) && kinds.has(link.to))
     const { from, to, port } = link
     const kind = kinds.get(from)
-    check(kind && to !== 'input' && !parents.has(to) && kind !== 'output')
-    check(branches(kind) ? ['yes', 'no'].includes(port) : port === 'out')
+    check(kind && to !== 'input' && (!incoming.has(to) || kinds.get(to) === 'merge'))
+    check(kind && outputPorts(kind).includes(port))
     const key = from + ':' + port
     check(!used.has(key))
     used.add(key)
-    for (let id: string | undefined = from; id; id = parents.get(id)) check(id !== to)
-    parents.set(to, from)
+    check(!createsCycle(accepted, from, to))
+    incoming.add(to)
+    accepted.push({ from, to, port })
     return { from, to, port }
   })
   return { name: g.name, example: g.example, custom: g.custom, steps, links }

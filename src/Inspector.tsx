@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import {
   ops,
-  branches,
+  usesField,
   specs,
   type Operator,
   type Sheet,
@@ -107,7 +107,7 @@ export default function Inspector({
               )}
             </>
           )}
-          {(branches(s.kind) || s.kind === 'unique') && (
+          {usesField(s.kind) && (
             <>
               <div className="group-title">
                 {s.kind === 'cluster' || s.kind === 'outlier'
@@ -217,6 +217,23 @@ export default function Inspector({
               )}
             </>
           )}
+          {s.kind === 'switch' && (
+            <>
+              <label>Case 1 value<input value={s.value ?? ''} maxLength={128} onChange={(e) => update({ value: e.target.value })} /></label>
+              <label>Case 2 value<input value={s.value2 ?? ''} maxLength={128} onChange={(e) => update({ value2: e.target.value })} /></label>
+              <p>Exact matches ignore case and surrounding spaces. Everything else goes to Other.</p>
+              {trace && <p>Case 1: {trace.routed.case1} · Case 2: {trace.routed.case2} · Other: {trace.routed.other}</p>}
+            </>
+          )}
+          {s.kind === 'transform' && (
+            <>
+              <label>Operation<select value={s.mode} onChange={(e) => update({ mode: e.target.value as Step['mode'] })}>
+                <option value="upper">Uppercase</option><option value="lower">Lowercase</option><option value="set">Set text</option>
+              </select></label>
+              {s.mode === 'set' && <label>Replacement text<input maxLength={128} value={s.value ?? ''} onChange={(e) => update({ value: e.target.value })} /></label>}
+            </>
+          )}
+          {s.kind === 'merge' && <p>Connect at least two branches to the same input. Merge waits for each one and combines their rows in original CSV order.</p>}
           {s.kind === 'unique' && (
             <p>
               Keep the first row per key, ignoring case and surrounding spaces. Rows with blank keys

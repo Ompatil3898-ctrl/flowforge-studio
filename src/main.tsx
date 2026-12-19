@@ -33,6 +33,7 @@ import './style.css'
 import {
   downloadWorkflow,
   branches,
+  usesField,
   decodeWorkflow,
   parseFile,
   samples,
@@ -203,7 +204,7 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
   function swapData(next: Sheet, custom: boolean) {
     const steps = graph.steps.map((s) => {
       if (
-        !['split', 'cluster', 'outlier', 'unique'].includes(s.kind) ||
+        !usesField(s.kind) ||
         next.columns.includes(s.field ?? '')
       )
         return s

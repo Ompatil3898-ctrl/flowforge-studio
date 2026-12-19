@@ -29,7 +29,10 @@ import {
 } from 'lucide-react'
 import {
   ops,
-  branches,
+  outputPorts,
+  usesField,
+  createsCycle,
+  limits,
   specs,
   palette,
   type Link,
@@ -80,8 +83,12 @@ function Block({ data }: NodeProps<BlockNode>) {
     outlier: (s.field || 'Select field') + ' · 3-NN',
     trim: 'All columns',
     unique: s.field || 'Select field',
+    switch: s.field || 'Select column',
+    transform: s.field || 'Select column',
+    merge: 'Combine incoming rows',
     output: 'Export as CSV',
   }[s.kind]
+  const ports = outputPorts(s.kind)
   return (
     <div
       className={
@@ -117,16 +124,16 @@ function Block({ data }: NodeProps<BlockNode>) {
           </span>
         )}
       </div>
-      {branches(s.kind)
-        ? ['yes', 'no'].map((port, i) => (
+      {ports.length > 1
+        ? ports.map((port, i) => (
             <div
               key={port}
               className={'port-label ' + port}
-              style={portrait ? { left: i ? '76%' : '24%' } : { top: i ? '76%' : '27%' }}
+              style={portrait ? { left: ((i + 1) / (ports.length + 1)) * 100 + '%' } : { top: ((i + 1) / (ports.length + 1)) * 100 + '%' }}
             >
               <Handle type="source" position={outgoing} id={port} />
               <small>
-                {s.kind === 'outlier'
+                {s.kind === 'switch' ? (port === 'case1' ? 'Case 1' : port === 'case2' ? 'Case 2' : 'Other') : s.kind === 'outlier'
                   ? port === 'yes'
                     ? 'Flag'
                     : 'Rest'
@@ -264,20 +271,17 @@ export default function Canvas(props: Props) {
   function connect(c: Connection) {
     if (busy) return
     const link: Link = { from: c.source, port: c.sourceHandle || 'out', to: c.target }
-    if (graph.links.some((l) => l.to === link.to || (l.from === link.from && l.port === link.port)))
+    if (graph.links.length >= limits.links) return error('Connection limit reached.')
+    const merge = graph.steps.find((s) => s.id === link.to)?.kind === 'merge'
+    if (graph.links.some((l) => (!merge && l.to === link.to) || (l.from === link.from && l.port === link.port)))
       return error('Port in use. Select the existing wire to disconnect it first.')
-    let parent: string | undefined = link.from
-    while (parent) {
-      if (parent === link.to) return error('That wire would create a loop.')
-      const incoming = graph.links.find((l) => l.to === parent)
-      parent = incoming?.from
-    }
+    if (createsCycle(graph.links, link.from, link.to)) return error('That wire would create a loop.')
     edit({ ...graph, links: [...graph.links, link] })
   }
   function add(kind: Kind, point?: { x: number; y: number }) {
     if (busy || !palette.includes(kind)) return
     setAdding(false)
-    if (graph.steps.length >= 24) return error('A workflow can have up to 24 steps.')
+    if (graph.steps.length >= limits.nodes) return error(`A workflow can have up to ${limits.nodes} steps.`)
     const rect = wrap.current!.getBoundingClientRect()
     const pos = screenToFlowPosition(
       point ?? { x: rect.left + rect.width * 0.43, y: rect.top + rect.height * 0.28 },
@@ -287,7 +291,7 @@ export default function Canvas(props: Props) {
       pos.y -= 54
       for (
         let i = 0;
-        i < 24 &&
+        i < limits.nodes &&
         graph.steps
           .map((s) => screenPosition(s, portrait))
           .some((s) => Math.abs(s.x - pos.x) < 230 && Math.abs(s.y - pos.y) < 116);
@@ -301,7 +305,9 @@ export default function Canvas(props: Props) {
       name: specs[kind].label,
       ...savedPosition(pos, portrait),
     }
-    if (branches(kind) || kind === 'unique') step.field = props.sheet?.columns[0] || ''
+    if (usesField(kind)) step.field = props.sheet?.columns[0] || ''
+    if (kind === 'switch') Object.assign(step, { value: '', value2: '' })
+    if (kind === 'transform') Object.assign(step, { mode: 'upper', value: '' })
     if (kind === 'split') Object.assign(step, { op: 'filled', value: '' })
     edit({ ...graph, steps: [...graph.steps, step] })
     select(step.id)

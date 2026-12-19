@@ -98,7 +98,7 @@ Only numeric comparisons normalize the amount. Output keeps the original cell te
 
 ## Optional account workspace
 
-Without configuration the app opens in guest mode and hides account controls. To enable private cross-device saves in a separate Supabase project, apply [database/workspace.sql](database/workspace.sql) once to an empty database. Apply [database/scheduling.sql](database/scheduling.sql) for the run trigger column, [database/sharing.sql](database/sharing.sql) for team permissions and [database/daily.sql](database/daily.sql) for private schedules, in that order. Set the Auth site URL to the app origin and allow the exact confirmation redirect. Configure a working email provider if public signups require confirmation. Supabase's [default SMTP service](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients.
+Without configuration the app opens in guest mode and hides account controls. To enable private cross-device saves in a separate Supabase project, apply [database/workspace.sql](database/workspace.sql) once to an empty database. Apply [database/scheduling.sql](database/scheduling.sql) for the run trigger column, [database/sharing.sql](database/sharing.sql) for team permissions and [database/daily.sql](database/daily.sql) for private schedules, in that order, then apply [database/larger-workflows.sql](database/larger-workflows.sql) for larger graphs. Set the Auth site URL to the app origin and allow the exact confirmation redirect. Configure a working email provider if public signups require confirmation. Supabase's [default SMTP service](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients.
 
 Set the build variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` using the project URL and a publishable key. Rebuild the app. Both values are visible to the browser. Never use an administrative key. Row-level policies authorize each signed-in account against its own snapshots and summaries. The database assigns timestamps, caps saved versions and prunes old run summaries separately for each account.
 
@@ -153,3 +153,7 @@ npm exec vite preview -- --outDir dist/account-test --host 127.0.0.1 --port 5173
 The project includes a Vite build and a Vercel function. Use the repository root, Node 24, the build command `node checks/workspace.mjs && npm run build` and the output directory `dist`. Keep the API on the same origin as the editor. Static file hosting alone cannot run the engine.
 
 React Flow provides the canvas. Papa Parse handles CSV. Icons come from Lucide and fonts from Fontsource (Manrope and IBM Plex Mono). See the package lock for versions and dependency licenses.
+
+### Larger workflows
+
+Workflows can contain up to 100 nodes and 160 connections. Existing FlowForge JSON files still import. Use **Switch** for two named values and a fallback, **Transform** to uppercase, lowercase or set a selected column, and **Merge** to combine two or more completed paths in the original CSV order. The engine does not duplicate rows at a split. Guest import, run and export work without a database. Larger private saves and daily runs require the larger-workflows SQL migration; existing payload and storage limits still apply.
