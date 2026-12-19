@@ -323,7 +323,7 @@ export default function Dashboard({
             </section>
             <p>
               Last 30 runs {cloud ? 'in your account' : 'in this browser'}. Only the workflow name,
-              time, input count and status are kept.
+              time, trigger, input count and status are kept.
             </p>
             {!runs.length ? (
               <div className="dash-empty">
@@ -351,6 +351,7 @@ export default function Dashboard({
                 <span className="min-w-0">
                   <strong className="truncate">{r.name}</strong>
                   <small>
+                    {r.scheduled && 'Scheduled · '}
                     {r.success ? 'Success' : 'Failed'} · {r.rows} input rows
                   </small>
                 </span>

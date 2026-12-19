@@ -19,7 +19,13 @@ Open **My workspace** from the header or the panel icon in the navigation bar. *
 
 **Run history** shows the last 30 attempts, newest first. It counts successful runs and input rows for that window. Clearing history leaves snapshots intact. Guests use this browser's storage. Anyone using the same browser profile can see guest data. Use **Templates → Export workflow** for an independent backup.
 
-Snapshots contain the workflow name, node layout, rules and field names. Run summaries contain a name, timestamp, row count and success flag. Neither includes imported CSV rows or output rows. Reopen your CSV when restoring a custom workflow.
+Snapshots contain the workflow name, node layout, rules and field names. Run summaries contain a name, timestamp, trigger, row count and success flag. Neither includes imported CSV rows or output rows. Reopen your CSV when restoring a custom workflow.
+
+## Schedule a workflow in this tab
+
+Click the alarm clock, select **In 10 seconds**, then **Start schedule**. Watch the output and open **Run history** to see the scheduled entry. Choose a local date and time for a later run. Repeat options are 15 minutes, 1 hour and 24 hours. The alarm icon turns green when armed. Open it again to replace or cancel the schedule.
+
+Scheduled runs use the same engine as the API in browser memory, with the current input. Only the summary syncs for signed-in users. Keep the editor tab open. Editing, switching accounts, reloading, closing or replacing the CSV cancels the schedule. A suspended tab may run late. Missed intervals collapse into one run. A workflow error stops repetition. This timer does not run on a server while your device is off.
 
 ## Search a result
 
@@ -77,7 +83,7 @@ Only numeric comparisons normalize the amount. Output keeps the original cell te
 
 ## Optional account workspace
 
-Without configuration the app opens in guest mode and hides account controls. To enable private cross-device saves in a separate Supabase project, apply [database/workspace.sql](database/workspace.sql) once to an empty database. Set the Auth site URL to the app origin and allow the exact confirmation redirect. Configure a working email provider if public signups require confirmation. Supabase's [default SMTP service](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients.
+Without configuration the app opens in guest mode and hides account controls. To enable private cross-device saves in a separate Supabase project, apply [database/workspace.sql](database/workspace.sql) once to an empty database. Apply [database/scheduling.sql](database/scheduling.sql) for the run trigger column and [database/sharing.sql](database/sharing.sql) for team permissions. Set the Auth site URL to the app origin and allow the exact confirmation redirect. Configure a working email provider if public signups require confirmation. Supabase's [default SMTP service](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients.
 
 Set the build variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` using the project URL and a publishable key. Rebuild the app. Both values are visible to the browser. Never use an administrative key. Row-level policies authorize each signed-in account against its own snapshots and summaries. The database assigns timestamps, caps saved versions and prunes old run summaries separately for each account.
 
@@ -85,7 +91,7 @@ Sign in from **My workspace**. Cloud editors start fresh and save only explicit 
 
 ## Share a saved version
 
-Apply [database/sharing.sql](database/sharing.sql) once after the workspace migration. In **My workspace → Team**, copy your FlowForge ID and give it to a collaborator. The owner chooses an exact saved version and grants read access to the collaborator’s ID. Review the workflow rules and field names before sharing. No invitation email is sent.
+In **My workspace → Team**, copy your FlowForge ID and give it to a collaborator. The owner chooses an exact saved version and grants read access to the collaborator’s ID. Review the workflow rules and field names before sharing. No invitation email is sent.
 
 Each version allows ten recipients. **Shared with me** lists the newest 40 incoming versions. Refresh to see changes. A recipient opens a copy, supplies their own CSV for a custom workflow, and can save a new version in their own account. Only the original owner can grant access to the original version. Recipients can leave and owners can revoke. This stops future reads of the original. It cannot recall copies already opened or saved. Run history stays private.
 
@@ -100,7 +106,7 @@ npm run build
 npm run dev
 ```
 
-For an optional end-to-end check, run `npm run build` and `npm exec vite preview -- --host 127.0.0.1 --port 5173` in one terminal. In a separate Python environment with Playwright and Chromium installed, run `python tests/ui_smoke.py`. The test uses browser contexts with desktop and mobile viewports. Set `CHROME_BIN` for a custom Chromium executable or `STUDIO_URL` for an existing test deployment.
+For an optional end-to-end check, run `npm run build` and `npm exec vite preview -- --host 127.0.0.1 --port 5173` in one terminal. In a separate Python environment with Playwright and Chromium installed, run `python tests/ui_smoke.py`. The test uses browser contexts with desktop and mobile viewports. Run `python tests/schedule_smoke.py` against the same preview to test timers with browser clock controls. Set `CHROME_BIN` for a custom Chromium executable or `STUDIO_URL` for an existing test deployment.
 
 The Node suite runs the SQL bootstrap in a disposable PostgreSQL instance via PGlite. It simulates Supabase roles and user IDs and tests the real grants, limits and row-level policies.
 

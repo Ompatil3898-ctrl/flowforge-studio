@@ -343,3 +343,18 @@ dialog.dashboard {
   .dashboard .dash-tabs button svg {display: none}
   .team input, .team select, .timer input, .timer select {font-size: 16px}
 }
+.timer .draft-card {margin: 12px 0 18px}
+.timer form {min-width: 0}
+.timer label {font-size: 13px}
+nav .ico.armed {position: relative; background: #123935; color: #70eed7}
+nav .ico.armed::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media(max-width: 360px) { nav .ico { width: 36px } }

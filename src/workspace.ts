@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decodeWorkflow, encodeWorkflow, type Graph } from './model.ts'
 
-export type Summary = { name: string; rows: number; success: boolean }
+export type Summary = { name: string; rows: number; success: boolean; scheduled?: boolean }
 type Stamp = { id: string; created_at: string }
 export type Receipt = Stamp & Summary
 export type Version = Stamp & { document: ReturnType<typeof toDocument> }
@@ -32,7 +32,7 @@ function summary(item: Summary) {
     typeof success !== 'boolean'
   )
     throw Error('Invalid run summary.')
-  return { name, rows, success }
+  return { name, rows, success, ...(item.scheduled === true ? { scheduled: true } : {}) }
 }
 function stamp() {
   return { id: crypto.randomUUID(), created_at: new Date().toISOString() }
@@ -133,7 +133,7 @@ export function accountWorkspace(client: SupabaseClient, owner: string): Workspa
           .limit(40),
         client
           .from('run_summaries')
-          .select('id,created_at,name,rows,success')
+          .select('id,created_at,name,rows,success,scheduled')
           .eq('owner_id', owner)
           .order('created_at', { ascending: false })
           .order('ordinal', { ascending: false })

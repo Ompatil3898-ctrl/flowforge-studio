@@ -1,7 +1,8 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider } from '@xyflow/react'
 import {
+  AlarmClock,
   Check,
   ChevronRight,
   CircleCheck,
@@ -40,6 +41,9 @@ import {
   type Run,
   type Step,
 } from './model'
+import Timer, { describeTime } from './Timer'
+import { afterRun, type Schedule } from './schedule'
+import { execute as executeInBrowser, InputError } from '../engine/flow.mjs'
 import Canvas from './Canvas'
 import Inspector from './Inspector'
 import Preview from './Preview'
@@ -81,9 +85,13 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
   const [saved, setSaved] = useState(true)
   const [tab, change] = useState('input')
   const [fit, refit] = useState(0)
-  const [modal, setModal] = useState<'templates' | 'help' | 'history' | 'dashboard' | null>(null)
+  const [modal, setModal] = useState<
+    'templates' | 'help' | 'history' | 'dashboard' | 'timer' | null
+  >(null)
   const [run, setRun] = useState<Run | null>(null)
   const [busy, setBusy] = useState(false)
+  const [schedule, setSchedule] = useState<Schedule | null>(null)
+  const running = useRef(false)
   const [invalid, setInvalid] = useState<{ id?: string; message: string } | null>(null)
   const [notice, setNotice] = useState<Notice | null>(
     accountUnavailable ? { bad: true, text: 'Cloud unavailable. Using this browser only.' } : null,
@@ -116,7 +124,8 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
       change('input')
     }
     setSnap(next)
-    setNotice(null)
+    setSchedule(null)
+    setNotice(schedule ? { text: 'Schedule cancelled after a change.' } : null)
   }
   function commit(next: Snapshot, layoutOnly = false) {
     if (busy) return
@@ -222,12 +231,13 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
       error((e as Error).message)
     }
   }
-  async function execute() {
-    if (busy) return
+  async function execute(scheduled = false) {
+    if (running.current || busy) return
     if (!sheet) {
       select('input')
       return error('Choose a CSV file first.')
     }
+    running.current = true
     setBusy(true)
     setInvalid(null)
     setNotice(null)
@@ -236,45 +246,84 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
     const item = { name: graph.name, rows: sheet.rows.length }
     let success = false
     try {
-      const res = await fetch('/api/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          rows: sheet.rows,
-          columns: sheet.columns,
-          nodes: graph.steps,
-          links: graph.links,
-        }),
-        signal: AbortSignal.timeout(15000),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        if (data.nodeId) select(data.nodeId)
-        const message = data.error || 'Could not process this workflow.'
-        setInvalid({ id: data.nodeId, message })
-        error(message)
-      } else {
-        success = true
-        setRun(data)
-        change(data.results[0].id)
-        if (small()) select('')
-        setNotice({ text: 'Run complete · ' + sheet.rows.length + ' rows processed' })
+      const payload = {
+        rows: sheet.rows,
+        columns: sheet.columns,
+        nodes: graph.steps,
+        links: graph.links,
       }
-    } catch {
-      error('Run unavailable. Check your connection and try again.')
+      let data: Run
+      if (scheduled) {
+        data = executeInBrowser(payload)
+      } else {
+        const res = await fetch('/api/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(15000),
+        })
+        const body = await res.json()
+        if (!res.ok) {
+          const problem = new InputError(body.error || 'Could not process this workflow.')
+          problem.nodeId = body.nodeId
+          throw problem
+        }
+        data = body
+      }
+      success = true
+      setRun(data)
+      change(data.results[0].id)
+      if (small()) select('')
+      setNotice({
+        text:
+          (scheduled ? 'Scheduled run complete' : 'Run complete') +
+          ' · ' +
+          sheet.rows.length +
+          ' rows processed',
+      })
+    } catch (problem) {
+      if (scheduled) setSchedule(null)
+      if (problem instanceof InputError) {
+        if (problem.nodeId) select(problem.nodeId)
+        setInvalid({ id: problem.nodeId, message: problem.message })
+        error((scheduled ? 'Schedule stopped. ' : '') + problem.message)
+      } else
+        error(
+          scheduled
+            ? 'Schedule stopped. Try running manually.'
+            : 'Run unavailable. Check your connection and try again.',
+        )
     } finally {
+      running.current = false
       setBusy(false)
       void workspace
-        .record({ ...item, success })
+        .record({ ...item, success, scheduled })
         .then(() => setRunRevision((r) => r + 1))
         .catch(() =>
           error((success ? 'Run complete.' : 'Run failed.') + ' Could not save to run history.'),
         )
     }
   }
+  const fire = useEffectEvent((planned: Schedule) => {
+    const now = Date.now()
+    if (schedule !== planned || running.current || busy || planned.at > now) return
+    setSchedule(afterRun(planned, now))
+    void execute(true)
+  })
+  useEffect(() => {
+    if (!schedule || busy) return
+    let timeout: number
+    function tick(planned: Schedule) {
+      const delay = planned.at - Date.now()
+      if (delay > 0) timeout = window.setTimeout(() => tick(planned), Math.min(delay, 30000))
+      else fire(planned)
+    }
+    timeout = window.setTimeout(() => tick(schedule), 0)
+    return () => clearTimeout(timeout)
+  }, [schedule, busy])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (modal === 'dashboard' || modal === 'history') return
+      if (modal === 'dashboard' || modal === 'history' || modal === 'timer') return
       if (e.key === 'Escape') {
         if (modal) setModal(null)
         else if (renaming) rename(false)
@@ -385,7 +434,7 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
           <button
             className="primary btn"
             disabled={busy}
-            onClick={execute}
+            onClick={() => void execute()}
             title="Run workflow (Ctrl Enter)"
           >
             {busy ? (
@@ -433,6 +482,16 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
             onClick={() => setModal('history')}
           >
             <Clock3 />
+          </button>
+          <button
+            className={'ico' + (schedule ? ' armed' : '')}
+            title={schedule ? 'Scheduled for ' + describeTime(schedule.at) : 'Schedule workflow'}
+            aria-label="Schedule workflow"
+            aria-pressed={!!schedule}
+            disabled={busy}
+            onClick={() => setModal('timer')}
+          >
+            <AlarmClock />
           </button>
           <button className="ico mobile" title="Choose CSV file" disabled={busy} onClick={upload}>
             <FileSpreadsheet />
@@ -528,7 +587,21 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
           </button>
         </div>
       )}
-      {modal === 'dashboard' || modal === 'history' ? (
+      {modal === 'timer' ? (
+        <Timer
+          active={schedule}
+          rows={sheet?.rows.length ?? 0}
+          name={graph.name}
+          close={() => setModal(null)}
+          save={(next) => {
+            setSchedule(next)
+            setModal(null)
+            setNotice({
+              text: next ? 'Scheduled for ' + describeTime(next.at) : 'Schedule cancelled.',
+            })
+          }}
+        />
+      ) : modal === 'dashboard' || modal === 'history' ? (
         <Dashboard
           workspace={workspace}
           runRevision={runRevision}

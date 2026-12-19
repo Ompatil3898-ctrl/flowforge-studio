@@ -156,3 +156,26 @@ test('team permissions stay scoped to the named version and recipient', async ()
   await db.query('delete from workflow_snapshots where id=$1', [id])
   assert.equal(await count('snapshot_shares'), 0)
 })
+
+test('scheduled history defaults old records to manual and accepts explicit triggers', async () => {
+  await db.exec('reset role')
+  await db.exec(await readFile(new URL('../database/scheduling.sql', import.meta.url), 'utf8'))
+  await db.exec('set role authenticated')
+  await asUser(b)
+  assert.equal(
+    (await db.query('select scheduled from run_summaries limit 1')).rows[0].scheduled,
+    false,
+  )
+  await db.query(
+    "insert into run_summaries(name,rows,success,scheduled) values ('Timer B',1,true,true)",
+  )
+  assert.equal(
+    (await db.query('select count(*)::int as n from run_summaries where scheduled')).rows[0].n,
+    1,
+  )
+  await asUser(a)
+  assert.equal(
+    (await db.query('select count(*)::int as n from run_summaries where scheduled')).rows[0].n,
+    0,
+  )
+})
