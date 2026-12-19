@@ -83,6 +83,12 @@ Set the build variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` 
 
 Sign in from **My workspace**. Cloud editors start fresh and save only explicit snapshots plus run summaries. Signing out clears the editor and returns to the guest draft. To move a guest workflow into an account, export it before signing in, import the JSON, then save a snapshot.
 
+## Share a saved version
+
+Apply [database/sharing.sql](database/sharing.sql) once after the workspace migration. In **My workspace → Team**, copy your FlowForge ID and give it to a collaborator. The owner chooses an exact saved version and grants read access to the collaborator’s ID. Review the workflow rules and field names before sharing. No invitation email is sent.
+
+Each version allows ten recipients. **Shared with me** lists the newest 40 incoming versions. Refresh to see changes. A recipient opens a copy, supplies their own CSV for a custom workflow, and can save a new version in their own account. Only the original owner can grant access to the original version. Recipients can leave and owners can revoke. This stops future reads of the original. It cannot recall copies already opened or saved. Run history stays private.
+
 ## Development and verification
 
 Use Node.js 24 and npm. No environment file is required for guest mode.

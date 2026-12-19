@@ -19,9 +19,10 @@ import {
 import type { Graph } from './model'
 import type { Collection, Workspace } from './workspace'
 import AccountPanel, { type Account } from './Account'
+import Team from './Team'
 import './dashboard.css'
 
-type View = 'snapshots' | 'runs' | 'account'
+type View = 'team' | 'snapshots' | 'runs' | 'account'
 type Props = {
   runRevision: number
   workspace: Workspace
@@ -190,6 +191,15 @@ export default function Dashboard({
             <Clock3 size={15} />
             Run history <b>{runs.length}</b>
           </button>
+          {cloud && (
+            <button
+              aria-pressed={view === 'team'}
+              disabled={pending}
+              onClick={() => switchView('team')}
+            >
+              Team
+            </button>
+          )}
           <button disabled={pending} onClick={templates}>
             <LayoutGrid size={15} />
             Templates
@@ -213,6 +223,8 @@ export default function Dashboard({
           <AccountPanel account={account} />
         ) : !collection ? (
           !issue && <p>Opening workspace…</p>
+        ) : view === 'team' && account?.userId ? (
+          <Team account={account} restore={restore} snapshots={snapshots} />
         ) : view === 'snapshots' ? (
           <>
             <section className="draft-card">

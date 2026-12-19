@@ -110,3 +110,49 @@ test('the snapshot cap protects existing saves and is per account', async () => 
   await save()
   assert.equal(await count('workflow_snapshots'), 1)
 })
+
+test('team permissions stay scoped to the named version and recipient', async () => {
+  await db.exec('reset role')
+  await db.exec(await readFile(new URL('../database/sharing.sql', import.meta.url), 'utf8'))
+  const other = crypto.randomUUID()
+  await db.query('insert into auth.users values ($1)', [other])
+  await db.exec('set role anon')
+  await assert.rejects(count('snapshot_shares'), /permission denied/)
+  await db.exec('set role authenticated')
+  await asUser(a)
+  const id = (await db.query('select id from workflow_snapshots limit 1')).rows[0].id
+  const share = (owner, recipient, slot = 1) =>
+    db.query(
+      'insert into snapshot_shares (owner_id,recipient_id,snapshot_id,slot) values ($1,$2,$3,$4)',
+      [owner, recipient, id, slot],
+    )
+  await assert.rejects(share(a, a), /check constraint/)
+  await assert.rejects(share(a, b, 11), /check constraint/)
+  await share(a, b)
+  await assert.rejects(share(a, b, 2), /unique constraint/)
+  await db.query("insert into run_summaries(name,rows,success) values ('Private A', 4, true)")
+  await asUser(b)
+  assert.equal(await count('snapshot_shares'), 1)
+  assert.equal(await count('workflow_snapshots'), 2)
+  assert.equal(
+    (await db.query("select count(*)::int as n from run_summaries where name='Private A'")).rows[0]
+      .n,
+    0,
+  )
+  assert.equal((await db.query('delete from workflow_snapshots where id=$1', [id])).affectedRows, 0)
+  await assert.rejects(share(b, other, 2), /foreign key/)
+  await assert.rejects(share(a, other, 2), /row-level security/)
+  await assert.rejects(db.query('update snapshot_shares set slot=5'), /permission denied/)
+  await asUser(other)
+  assert.equal(await count('workflow_snapshots'), 0)
+  assert.equal(await count('snapshot_shares'), 0)
+  assert.equal((await db.query('delete from snapshot_shares')).affectedRows, 0)
+  await asUser(a)
+  await db.query('delete from snapshot_shares where snapshot_id=$1', [id])
+  await asUser(b)
+  assert.equal(await count('workflow_snapshots'), 1)
+  await asUser(a)
+  await share(a, b)
+  await db.query('delete from workflow_snapshots where id=$1', [id])
+  assert.equal(await count('snapshot_shares'), 0)
+})

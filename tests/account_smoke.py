@@ -6,9 +6,10 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright, expect
 
-BASE = "https://flowforge.test.invalid"
+BASE = os.environ.get("BASE_FOR_FIXTURES", "https://flowforge.test.invalid")
 STUDIO = os.environ.get("STUDIO_URL", "http://127.0.0.1:5173")
 OWNER = str(uuid4())
+MEMBER = str(uuid4())
 
 
 def exercise(browser):
@@ -19,6 +20,8 @@ def exercise(browser):
     saved = {"workflow_snapshots": [], "run_summaries": []}
     user = {"id": OWNER, "email": "person@example.invalid", "role": "authenticated"}
     calls = []
+
+    grants = []
 
     def fixture(route):
         request = route.request
@@ -44,6 +47,23 @@ def exercise(browser):
             reply(user)
         elif path == "/auth/v1/logout":
             reply({})
+        elif path == "/rest/v1/snapshot_shares":
+            if request.method == "GET":
+                assert f"owner_id=eq.{OWNER}" in request.url
+                reply(grants)
+            elif request.method == "POST":
+                item = request.post_data_json
+                assert item == {"owner_id": OWNER, "snapshot_id": saved["workflow_snapshots"][0]["id"], "recipient_id": MEMBER, "slot": 1}
+                grants.append(item)
+                reply([], 201)
+            elif request.method == "DELETE":
+                assert f"recipient_id=eq.{MEMBER}" in request.url and f"owner_id=eq.{OWNER}" in request.url
+                grants.clear()
+                reply([])
+        elif path == "/rest/v1/workflow_snapshots" and "owner_id=neq." in request.url:
+            assert f"owner_id=neq.{OWNER}" in request.url
+            item = saved["workflow_snapshots"][0]
+            reply([{**item, "owner_id": MEMBER, "id": str(uuid4())}])
         elif path.startswith("/rest/v1/"):
             entries = saved[path.split("/")[-1]]
             if request.method == "GET":
@@ -89,6 +109,19 @@ def exercise(browser):
     page.reload()
     open_dashboard.click()
     expect(dialog.get_by_title("Open Private workflow")).to_be_visible()
+    dialog.get_by_text("Team", exact=True).click()
+    expect(dialog.get_by_title("Open copy of Private workflow")).to_be_visible()
+    dialog.get_by_label("Teammate’s FlowForge ID").fill(OWNER)
+    dialog.get_by_text("Grant read access").click()
+    expect(dialog.get_by_role("alert")).to_contain_text("another member")
+    dialog.get_by_label("Teammate’s FlowForge ID").fill(MEMBER)
+    dialog.get_by_text("Grant read access").click()
+    expect(dialog.get_by_text("Revoke", exact=True)).to_be_visible()
+    assert len(grants) == 1
+    assert dialog.evaluate("(e) => e.scrollWidth <= e.clientWidth + 1")
+    dialog.get_by_text("Revoke", exact=True).click()
+    expect(dialog.get_by_role("status")).to_contain_text("Access revoked")
+    assert not grants
     dialog.get_by_text("Run history").click()
     expect(dialog.locator(".run-row")).to_contain_text("Private workflow")
     dialog.get_by_text("Account", exact=True).click()

@@ -313,3 +313,33 @@ dialog.dashboard {
     font-size: 10px;
   }
 }
+
+.team code {
+  font: 11.5px var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.team label, .timer label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-weight: 650;
+}
+.team input, .team select, .timer input, .timer select {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  color: #eeedf8;
+  background: #11121c;
+  border: 1px solid #404056;
+  font-size: 14px;
+}
+.team .btn, .timer .btn {gap: 6px}
+.team .snapshot-row {justify-content: space-between}
+.team .dashboard-body, .team form {min-width: 0}
+@media (max-width: 440px) {
+  .dashboard .dash-tabs {gap: 12px; flex-wrap: wrap}
+  .dashboard .dash-tabs button svg {display: none}
+  .team input, .team select, .timer input, .timer select {font-size: 16px}
+}
