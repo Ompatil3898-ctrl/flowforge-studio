@@ -40,6 +40,7 @@ test('preflight checks auth and zero-row access without issuing mutations', asyn
     '/rest/v1/workflow_snapshots',
     '/rest/v1/run_summaries',
     '/rest/v1/snapshot_shares',
+    '/rest/v1/daily_workflows',
   ])
   assert.ok(!status.includes(env.VITE_SUPABASE_PUBLISHABLE_KEY))
 })
@@ -53,4 +54,22 @@ test('a public table, unknown relation or invalid key fails the release check', 
     checkWorkspace(env, async () => Response.json({}, { status: 401 })),
     /Auth settings/,
   )
+})
+
+test('daily verifier is only sent to the private readiness check, never to the client', async () => {
+  const secret = crypto.randomUUID()
+  const probe = async (url, options) => {
+    if (url.pathname === '/rest/v1/rpc/daily_ready')
+      return Response.json(options.headers['x-flowforge-runner'] === secret)
+    assert.ok(!options.headers['x-flowforge-runner'])
+    if (url.pathname === '/auth/v1/settings') return healthy()
+    return Response.json({ code: '42501' }, { status: 401 })
+  }
+  const status = await checkWorkspace({ ...env, CRON_SECRET: secret }, probe)
+  assert.ok(!status.includes(secret))
+  await assert.rejects(
+    checkWorkspace({ ...env, CRON_SECRET: crypto.randomUUID() }, probe),
+    /authorization check/,
+  )
+  await assert.rejects(checkWorkspace({ ...env, VERCEL_ENV: 'production' }, probe), /secret/)
 })

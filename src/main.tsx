@@ -279,7 +279,7 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
           (scheduled ? 'Scheduled run complete' : 'Run complete') +
           ' · ' +
           sheet.rows.length +
-          ' rows processed',
+          (sheet.rows.length === 1 ? ' row processed' : ' rows processed'),
       })
     } catch (problem) {
       if (scheduled) setSchedule(null)
@@ -585,8 +585,9 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
       {modal === 'timer' ? (
         <Timer
           active={schedule}
-          rows={sheet?.rows.length ?? 0}
-          name={graph.name}
+          sheet={sheet}
+          graph={graph}
+          account={account}
           close={() => setModal(null)}
           save={(next) => {
             setSchedule(next)
@@ -721,8 +722,10 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
                       ? 'Use My workspace to save a snapshot before refreshing. Your private editor does not autosave.'
                       : 'One draft autosaves in this browser. Use My workspace to keep versions.'}{' '}
                     Snapshots include field names and rule values. The last 30 run summaries include
-                    names, times, row counts and status. You can clear them in Run history. Imported
-                    rows go to the server only to run a workflow. Reload to clear rows and results.
+                    names, times, row counts and status. You can clear them in Run history. Manual runs
+                    send rows to the API for processing. Reload clears the current input and results.
+                    Daily cloud runs store a separate private copy of the input with your consent.
+                    Stop the daily run to remove that copy.
                   </p>
                   <h3>
                     <RotateCcw />

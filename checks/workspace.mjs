@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url'
 
-const tables = ['workflow_snapshots', 'run_summaries', 'snapshot_shares']
+const tables = ['workflow_snapshots', 'run_summaries', 'snapshot_shares', 'daily_workflows']
 
 // A read-only preflight. Never ask for a data row, user session or administrative key.
 export async function checkWorkspace(env, request = fetch) {
@@ -9,11 +9,11 @@ export async function checkWorkspace(env, request = fetch) {
   if (!url && !key) return 'Guest-only build.'
   if (!/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(url) || !key?.startsWith('sb_publishable_'))
     throw Error('Expected a hosted Supabase URL and a publishable key.')
-  async function get(path) {
+  async function get(path, extra = {}) {
     try {
       return await request(new URL(path, url), {
         method: 'GET',
-        headers: { apikey: key, Accept: 'application/json' },
+        headers: { apikey: key, Accept: 'application/json', ...extra },
         signal: AbortSignal.timeout(10000),
         redirect: 'error',
       })
@@ -37,7 +37,19 @@ export async function checkWorkspace(env, request = fetch) {
     if (![401, 403].includes(response.status) || code !== '42501')
       throw Error('Expected denied guest access for ' + table + ' (HTTP ' + response.status + ').')
   }
-  return status + '. All three private tables denied guest reads.'
+  if (env.VERCEL_ENV === 'production' || env.CRON_SECRET) {
+    if (!env.CRON_SECRET || env.CRON_SECRET.length < 32)
+      throw Error('Configure the daily runner secret.')
+    const route = '/rest/v1/rpc/daily_ready'
+    const guest = await get(route)
+    if (!guest.ok || (await guest.json()) !== false)
+      throw Error('Daily worker must deny guest requests.')
+    const worker = await get(route, { 'x-flowforge-runner': env.CRON_SECRET })
+    if (!worker.ok || (await worker.json()) !== true)
+      throw Error('Daily worker authorization check failed.')
+    console.log('Daily worker verified with a read-only check.')
+  }
+  return status + '. All four private tables denied guest reads.'
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

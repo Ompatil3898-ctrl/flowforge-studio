@@ -22,6 +22,7 @@ def exercise(browser):
     calls = []
 
     grants = []
+    daily = []
 
     def fixture(route):
         request = route.request
@@ -47,6 +48,19 @@ def exercise(browser):
             reply(user)
         elif path == "/auth/v1/logout":
             reply({})
+        elif path == "/rest/v1/daily_workflows":
+            if request.method == "GET":
+                assert f"owner_id=eq.{OWNER}" in request.url and "payload" not in request.url
+                reply(daily)
+            elif request.method == "POST":
+                item = request.post_data_json
+                assert item["owner_id"] == OWNER and len(item["payload"]["rows"]) == 8
+                assert set(item["payload"]) == {"columns", "rows", "nodes", "links"}
+                daily.append({"id": str(uuid4()), "name": item["name"], "completed_at": None})
+                reply([], 201)
+            elif request.method == "DELETE":
+                assert f"owner_id=eq.{OWNER}" in request.url and daily[0]["id"] in request.url
+                reply([daily.pop()])
         elif path == "/rest/v1/snapshot_shares":
             if request.method == "GET":
                 assert f"owner_id=eq.{OWNER}" in request.url
@@ -100,6 +114,25 @@ def exercise(browser):
     page.get_by_title("Rename workflow").click()
     page.get_by_label("Workflow name").fill("Private workflow")
     page.get_by_label("Workflow name").press("Enter")
+    timer = page.get_by_role("button", name="Schedule workflow", exact=True)
+    timer.click()
+    page.get_by_text("Daily cloud", exact=True).click()
+    enable = page.get_by_text("Enable daily run", exact=True)
+    expect(enable).to_be_disabled()
+    assert not daily
+    page.get_by_role("checkbox", name="Store a private copy", exact=False).check()
+    enable.click()
+    expect(page.get_by_text("Active daily workflow", exact=True)).to_be_visible()
+    assert len(daily) == 1
+    page.keyboard.press("Escape")
+    timer.click()
+    page.get_by_text("Daily cloud", exact=True).click()
+    page.get_by_text("Stop daily run", exact=True).click()
+    assert daily
+    page.get_by_text("Confirm stop and remove input", exact=True).click()
+    expect(enable).to_be_disabled()
+    assert not daily
+    page.keyboard.press("Escape")
     page.get_by_title("Run workflow (Ctrl Enter)").click()
     expect(page.locator(".tabs button small")).to_have_text(["8", "5", "3"])
     open_dashboard.click()

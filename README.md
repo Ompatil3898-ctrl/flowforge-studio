@@ -27,6 +27,14 @@ Click the alarm clock, select **In 10 seconds**, then **Start schedule**. Watch 
 
 Scheduled runs use the same engine as the API in browser memory, with the current input. Only the summary syncs for signed-in users. Keep the editor tab open. Editing, switching accounts, reloading, closing or replacing the CSV cancels the schedule. A suspended tab may run late. Missed intervals collapse into one run. A workflow error stops repetition. This timer does not run on a server while your device is off.
 
+## Run daily with the browser closed
+
+Sign in, open the alarm clock and select **Daily cloud**. Test the current workflow first. Check the consent box to store a fixed private copy of the rules and input, then select **Enable daily run**. One daily schedule fits each account. The stored JSON limit is 192 KiB, including keys, separators and workflow data. Use non-sensitive inputs.
+
+The daily worker has one [Vercel Hobby window](https://vercel.com/docs/cron-jobs/usage-and-pricing) from 21:30 through 22:29 IST (16:00 UTC hour). The exact start minute varies. It runs a fixed input even after sign-out. The job neither rereads a file on your device nor follows later edits. Open **Daily cloud** for the last output counts, or **Run history** for the status. Processed rows are discarded. **Stop daily run** removes the stored input after confirmation. Stopping does not remove prior summaries. A run in progress may finish processing.
+
+To keep work bounded, this installation accepts up to 20 active schedules. The runner claims up to four at a time. Duplicate or simultaneous requests skip jobs already claimed on that India date. If a worker stops after a claim, the UI can show a claim without a result. The next attempt is the following day.
+
 ## Search a result
 
 Open **Search rows** on an input or output tab. Search checks all columns across every page and keeps the original row numbers for that tab. The output toolbar exports just the matches while a query is active. Escape clears the search. Node counts and the underlying workflow stay unchanged.
@@ -42,7 +50,7 @@ The file includes field names, rule values, node names and positions. Review tho
 - **Editor** — React, TypeScript, React Flow, Tailwind CSS and Vite. All fonts and icons ship with the app. The guest editor autosaves one draft. Snapshots are explicit saves.
 - **Execution** — Express handles `POST /api/run` on Node.js 24. Vite mounts the same handler for development and preview. Vercel hosts it as a function. Guest mode needs no separate machine, database credentials or external service.
 - **Engine** — `engine/flow.mjs` accepts a bounded tree of operations. A row travels down just one path at each split, so fan-out cannot multiply the dataset. Run order and per-port counts come from the server. The engine does not run user-supplied code or contact external services.
-- **Data** — Files are parsed in the browser. Run sends the parsed rows and rules to the API. The application does not write these rows to disk, database or its logs. Responses use `no-store`. Closing or refreshing clears imported rows, results and undo history. Snapshots and run summaries persist. Reopen the CSV to reuse the draft. Use non-sensitive data on the public demo.
+- **Data** — Files are parsed in the browser. Run sends the parsed rows and rules to the API. Manual runs do not store the input. The separate daily cloud option saves rows in a private table only with explicit consent. Responses use `no-store`. Closing or refreshing clears imported rows, results and undo history. Snapshots and run summaries persist. Reopen the CSV to reuse the draft. Use non-sensitive data on the public demo.
 
 ## Node behavior
 
@@ -56,7 +64,7 @@ The file includes field names, rule values, node names and positions. Review tho
 | Deduplicate | Retains the first row for each normalized key. Blank keys are preserved. |
 | CSV output | Collects rows in input order. CSV exports include headers and guard against spreadsheet formula prefixes. |
 
-Workflows support up to 24 nodes with one wire per port. Each branch must end at a CSV output. Runs are manual. The engine supports the six node types above. It does not schedule background jobs, share editing access or call third-party services. The API limits the full JSON request to 768 KiB.
+Workflows support up to 24 nodes with one wire per port. Each branch must end at a CSV output. The same engine handles manual, in-tab and daily cloud runs. All seven node types operate on the provided input. The API limits the full JSON request to 768 KiB.
 
 ## Learn a split from your CSV
 
@@ -90,17 +98,27 @@ Only numeric comparisons normalize the amount. Output keeps the original cell te
 
 ## Optional account workspace
 
-Without configuration the app opens in guest mode and hides account controls. To enable private cross-device saves in a separate Supabase project, apply [database/workspace.sql](database/workspace.sql) once to an empty database. Apply [database/scheduling.sql](database/scheduling.sql) for the run trigger column and [database/sharing.sql](database/sharing.sql) for team permissions. Set the Auth site URL to the app origin and allow the exact confirmation redirect. Configure a working email provider if public signups require confirmation. Supabase's [default SMTP service](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients.
+Without configuration the app opens in guest mode and hides account controls. To enable private cross-device saves in a separate Supabase project, apply [database/workspace.sql](database/workspace.sql) once to an empty database. Apply [database/scheduling.sql](database/scheduling.sql) for the run trigger column, [database/sharing.sql](database/sharing.sql) for team permissions and [database/daily.sql](database/daily.sql) for private schedules, in that order. Set the Auth site URL to the app origin and allow the exact confirmation redirect. Configure a working email provider if public signups require confirmation. Supabase's [default SMTP service](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients.
 
 Set the build variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` using the project URL and a publishable key. Rebuild the app. Both values are visible to the browser. Never use an administrative key. Row-level policies authorize each signed-in account against its own snapshots and summaries. The database assigns timestamps, caps saved versions and prunes old run summaries separately for each account.
 
-Sign in from **My workspace**. Cloud editors start fresh and save only explicit snapshots plus run summaries. Signing out clears the editor and returns to the guest draft. To move a guest workflow into an account, export it before signing in, import the JSON, then save a snapshot.
+Sign in from **My workspace**. Cloud editors start fresh and save explicit snapshots, run summaries and opted-in daily inputs. Signing out clears the editor and returns to the guest draft. To move a guest workflow into an account, export it before signing in, import the JSON, then save a snapshot.
 
 ## Share a saved version
 
 In **My workspace → Team**, copy your FlowForge ID and give it to a collaborator. The owner chooses an exact saved version and grants read access to the collaborator’s ID. Review the workflow rules and field names before sharing. No invitation email is sent.
 
 Each version allows ten recipients. **Shared with me** lists the newest 40 incoming versions. Refresh to see changes. A recipient opens a copy, supplies their own CSV for a custom workflow, and can save a new version in their own account. Only the original owner can grant access to the original version. Recipients can leave and owners can revoke. This stops future reads of the original. It cannot recall copies already opened or saved. Run history stays private.
+
+### Daily worker setup
+
+Use a unique random 32-byte secret encoded as 64 hexadecimal characters. Set it as the server-only production variable `CRON_SECRET` on Vercel. Never add a client prefix. Store only the SHA-256 digest of the exact UTF-8 string in the private runner table. With an administrative PostgreSQL client, pass the digest as a parameter in this statement.
+
+```sql
+insert into flowforge_jobs.runner(verifier) values (decode($1,'hex'));
+```
+
+The cron request uses bearer authorization. The server passes the credential to the configured Supabase project through a private request header. The database verifies the digest before claiming jobs or recording results. No service-role key is needed. The deployment check probes readiness with and without authentication and does not run a job. The built-in deployment schedule is configured in `vercel.json`. Local Vite previews test the editor. The worker and policies can be exercised together without external calls using `node --test tests/daily.test.mjs`.
 
 ## Development and verification
 

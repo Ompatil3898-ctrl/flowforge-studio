@@ -358,3 +358,54 @@ nav .ico.armed::after {
   background: currentColor;
 }
 @media(max-width: 360px) { nav .ico { width: 36px } }
+
+.schedule-modes {
+  display: flex;
+  background: #10111b;
+  border: 1px solid #353545;
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+  margin: 16px 0;
+}
+.schedule-modes button {
+  flex: 1;
+  padding: 9px 4px;
+  border-radius: 8px;
+  color: #b7b8cd;
+  font-weight: 650;
+}
+.schedule-modes button[aria-pressed='true'] {
+  background: #373054;
+  color: #e3dcff;
+  box-shadow: 0 1px 4px #0004;
+}
+.daily-status {
+  display: grid;
+  gap: 5px;
+  border-left: 3px solid #63ddc2;
+  padding: 5px 12px;
+  overflow-wrap: anywhere;
+}
+.daily .consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.daily .consent input {
+  margin-top: 2px;
+  width: 18px;
+  height: 18px;
+  accent-color: #8868ef;
+  flex: none;
+}
+.daily .draft-card {display: flex; align-items: center}
+.daily .draft-card strong {font-size: 13px}
+.daily .draft-card .ico {margin-left: auto}
+@media(max-width: 390px) {
+  .daily .draft-card {padding: 12px}
+  .daily .draft-mark {display:none}
+  .daily .draft-card strong {font-size: 12px}
+}
