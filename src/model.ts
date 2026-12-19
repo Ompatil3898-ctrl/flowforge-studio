@@ -1,5 +1,6 @@
 import limits from '../engine/limits.json' with { type: 'json' }
 export { limits }
+import dispatch from '../engine/dispatch.json' with { type: 'json' }
 import outliers from '../engine/outliers.json' with { type: 'json' }
 import delivery from '../engine/delivery.json' with { type: 'json' }
 import Papa from 'papaparse'
@@ -189,6 +190,14 @@ export const samples = [
     ml: 'outlier',
     sheet: { filename: 'courier-fees.csv', columns: outliers.columns, rows: outliers.rows },
   },
+  {
+    title: 'Ticket dispatch',
+    field: 'Topic',
+    icon: Waypoints,
+    note: 'Route tickets with Switch, set queues with Transform and Merge the results.',
+    sheet: { filename: 'dispatch.csv', columns: dispatch.columns, rows: dispatch.rows },
+    workflow: dispatch,
+  },
 ] satisfies Array<{
   ml?: 'outlier'
   title: string
@@ -197,16 +206,25 @@ export const samples = [
   value2?: string
   mode?: 'upper' | 'lower' | 'set'
   op?: Operator
-  rule: string
-  yes: string
-  no: string
   icon: typeof Table2
   note: string
   sheet: Sheet
-}>
+} & ({ rule: string; yes: string; no: string } | { workflow: typeof dispatch })>
 
 export function template(index: number): Graph {
   const s = samples[index]
+  if (s.workflow) {
+    return decodeWorkflow(JSON.stringify({
+      format: 'flowforge/1',
+      graph: {
+        name: s.title,
+        example: index,
+        custom: false,
+        steps: s.workflow.nodes,
+        links: s.workflow.links,
+      },
+    }))
+  }
   return {
     name: s.title,
     example: index,

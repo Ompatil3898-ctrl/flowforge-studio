@@ -501,6 +501,13 @@ nav .help {
 .no {
   --branch: #ffad7a;
 }
+.case1 { --branch: #57dbb6; }
+.case2 { --branch: #91bcff; }
+.other { --branch: #ffad7a; }
+.portrait .port-label:is(.case1, .case2, .other) small {
+  font-size: 10px;
+  padding-inline: 2px;
+}
 .port-label .react-flow__handle {
   border-color: var(--branch);
 }

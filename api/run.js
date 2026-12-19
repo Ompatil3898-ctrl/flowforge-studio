@@ -1,3 +1,4 @@
+import dispatch from '../engine/dispatch.json' with { type: 'json' }
 import outliers from '../engine/outliers.json' with { type: 'json' }
 import delivery from '../engine/delivery.json' with { type: 'json' }
 import express from 'express'
@@ -9,8 +10,10 @@ app.disable('etag')
 app.use((req, res, next) => {
   res.set('Cache-Control', 'private, no-store')
   // A reproducible public example. Only POST accepts caller-provided workflows.
-  if (req.method === 'GET' && ['delivery','outliers'].includes(req.query.example)) {
-    const request = req.query.example === 'delivery' ? delivery : outliers
+  const examples = { delivery, outliers, dispatch }
+  const example = req.query.example
+  if (req.method === 'GET' && typeof example === 'string' && Object.hasOwn(examples, example)) {
+    const request = examples[example]
     return res.json({ request, response: execute(request) })
   }
   if (req.method !== 'POST')

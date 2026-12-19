@@ -13,6 +13,12 @@ Build a branching CSV workflow on a canvas, run it, and download the rows that r
 
 You can also start a new workflow in Templates. Upload a CSV with a header row, add a node, and connect the output port to an input port. On a phone, tap the two ports in order. Click a wire to disconnect it. Use the fit button to bring the entire graph into view.
 
+## Assign a queue to each ticket
+
+Open **Templates → Ticket dispatch** and run the workflow. Switch sends three billing requests to Payments, three account requests to Access and two other requests to General. Each Transform sets the Queue column. Merge preserves ticket order from Q-101 to Q-108. Change the second case to Shipping and rerun to see the queues change.
+
+Try the [same example through the API](https://flowforge-studio-om.vercel.app/api/run?example=dispatch). Its response contains a replayable request and the result. Earlier workflow JSON still imports. Larger graphs use the same upload and storage limits.
+
 ## Keep versions and review runs
 
 Open **My workspace** from the header or the panel icon in the navigation bar. **Save snapshot** keeps a separate version of the editor, including unfinished branches. Change a rule, save again, then search by name and reopen an earlier version. Undo reverses a restore. You can keep 40 versions and remove individual ones with confirmation.
@@ -49,7 +55,7 @@ The file includes field names, rule values, node names and positions. Review tho
 
 - **Editor** — React, TypeScript, React Flow, Tailwind CSS and Vite. All fonts and icons ship with the app. The guest editor autosaves one draft. Snapshots are explicit saves.
 - **Execution** — Express handles `POST /api/run` on Node.js 24. Vite mounts the same handler for development and preview. Vercel hosts it as a function. Guest mode needs no separate machine, database credentials or external service.
-- **Engine** — `engine/flow.mjs` accepts a bounded tree of operations. A row travels down just one path at each split, so fan-out cannot multiply the dataset. Run order and per-port counts come from the server. The engine does not run user-supplied code or contact external services.
+- **Engine** — `engine/flow.mjs` accepts a directed acyclic graph. A row travels down just one path at each split, so fan-out cannot multiply the dataset. Run order and per-port counts come from the server. The engine does not run user-supplied code or contact external services.
 - **Data** — Files are parsed in the browser. Run sends the parsed rows and rules to the API. Manual runs do not store the input. The separate daily cloud option saves rows in a private table only with explicit consent. Responses use `no-store`. Closing or refreshing clears imported rows, results and undo history. Snapshots and run summaries persist. Reopen the CSV to reuse the draft. Use non-sensitive data on the public demo.
 
 ## Node behavior
@@ -62,9 +68,12 @@ The file includes field names, rule values, node names and positions. Review tho
 | Find outliers | Uses the distance to the third nearest numeric value to flag isolated rows for review. |
 | Trim spaces | Removes leading and trailing whitespace in every column. |
 | Deduplicate | Retains the first row for each normalized key. Blank keys are preserved. |
+| Switch | Send exact matches to Case 1 or Case 2. All remaining rows go to Other. Comparisons ignore case and surrounding spaces. |
+| Transform | Set, uppercase or lowercase a column on one path. |
+| Merge | Combine two or more incoming paths in original input order, including empty branches. |
 | CSV output | Collects rows in input order. CSV exports include headers and guard against spreadsheet formula prefixes. |
 
-Workflows support up to 24 nodes with one wire per port. Each branch must end at a CSV output. The same engine handles manual, in-tab and daily cloud runs. All seven node types operate on the provided input. The API limits the full JSON request to 768 KiB.
+Workflows support up to 100 nodes and 160 connections. Each output port takes one wire. Only Merge accepts multiple incoming wires. Each branch must end at a CSV output. The same engine handles manual, in-tab and daily cloud runs. All ten node types operate on the provided input. The API limits the full JSON request to 768 KiB.
 
 ## Learn a split from your CSV
 
@@ -153,7 +162,3 @@ npm exec vite preview -- --outDir dist/account-test --host 127.0.0.1 --port 5173
 The project includes a Vite build and a Vercel function. Use the repository root, Node 24, the build command `node checks/workspace.mjs && npm run build` and the output directory `dist`. Keep the API on the same origin as the editor. Static file hosting alone cannot run the engine.
 
 React Flow provides the canvas. Papa Parse handles CSV. Icons come from Lucide and fonts from Fontsource (Manrope and IBM Plex Mono). See the package lock for versions and dependency licenses.
-
-### Larger workflows
-
-Workflows can contain up to 100 nodes and 160 connections. Existing FlowForge JSON files still import. Use **Switch** for two named values and a fallback, **Transform** to uppercase, lowercase or set a selected column, and **Merge** to combine two or more completed paths in the original CSV order. The engine does not duplicate rows at a split. Guest import, run and export work without a database. Larger private saves and daily runs require the larger-workflows SQL migration; existing payload and storage limits still apply.

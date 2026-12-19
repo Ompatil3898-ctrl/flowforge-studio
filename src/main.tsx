@@ -32,7 +32,7 @@ import '@xyflow/react/dist/style.css'
 import './style.css'
 import {
   downloadWorkflow,
-  branches,
+  outputPorts,
   usesField,
   decodeWorkflow,
   parseFile,
@@ -174,7 +174,7 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
       if (f.size > 128 * 1024) throw Error('Workflow files must be under 128 KiB.')
       const next = decodeWorkflow(await f.text())
       commit({ graph: next, sheet: next.custom ? null : samples[next.example].sheet })
-      select(small() ? '' : (next.steps.find((s) => branches(s.kind))?.id ?? 'input'))
+      select(small() ? '' : (next.steps.find((s) => outputPorts(s.kind).length > 1)?.id ?? 'input'))
       refit((v) => v + 1)
       setNotice({
         text: next.custom ? 'Workflow loaded. Reopen your CSV to run.' : 'Workflow loaded.',
@@ -202,13 +202,15 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
     refit((v) => v + 1)
   }
   function swapData(next: Sheet, custom: boolean) {
+    const defaults = custom ? [] : template(graph.example).steps
     const steps = graph.steps.map((s) => {
       if (
         !usesField(s.kind) ||
         next.columns.includes(s.field ?? '')
       )
         return s
-      return { ...s, field: !custom && s.id === 'rule' ? samples[graph.example].field : '' }
+      const original = defaults.find((step) => step.id === s.id && step.kind === s.kind)
+      return { ...s, field: original?.field ?? '' }
     })
     commit({ graph: { ...graph, steps, custom }, sheet: next })
     const missing = steps.find((s) => s.field === '')
@@ -519,7 +521,7 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
             <button
               className="ico reopen"
               title="Open inspector"
-              onClick={() => select(graph.steps.find((s) => branches(s.kind))?.id || 'input')}
+              onClick={() => select(graph.steps.find((s) => outputPorts(s.kind).length > 1)?.id || 'input')}
             >
               <PanelRightOpen />
             </button>
@@ -602,7 +604,7 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
           initialView={modal === 'history' ? 'runs' : 'snapshots'}
           restore={(next) => {
             commit({ graph: next, sheet: next.custom ? null : samples[next.example].sheet })
-            select(small() ? '' : (next.steps.find((step) => branches(step.kind))?.id ?? 'input'))
+            select(small() ? '' : (next.steps.find((step) => outputPorts(step.kind).length > 1)?.id ?? 'input'))
             refit((v) => v + 1)
             setModal(null)
             setNotice({

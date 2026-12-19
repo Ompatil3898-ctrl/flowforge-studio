@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import { type Graph, type Sheet, type Run, download, searchRows } from './model'
 function routingSummary({ bands, routed, neighbors }: Run['trace'][number]) {
+  if ('case1' in routed)
+    return `Case 1 (${routed.case1}) · Case 2 (${routed.case2}) · Other (${routed.other})`
   if (neighbors) return '3-NN · Flagged ' + routed.yes + ' · Typical ' + routed.no
   if (bands) return `High ≥ ${bands.highMin} (${routed.yes}) · Low ≤ ${bands.lowMax} (${routed.no})`
   return (

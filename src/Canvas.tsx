@@ -129,11 +129,19 @@ function Block({ data }: NodeProps<BlockNode>) {
             <div
               key={port}
               className={'port-label ' + port}
-              style={portrait ? { left: ((i + 1) / (ports.length + 1)) * 100 + '%' } : { top: ((i + 1) / (ports.length + 1)) * 100 + '%' }}
+              style={
+                portrait
+                  ? { left: ((i + 0.5) / ports.length) * 100 + '%' }
+                  : { top: ((i + 1) / (ports.length + 1)) * 100 + '%' }
+              }
             >
               <Handle type="source" position={outgoing} id={port} />
               <small>
-                {s.kind === 'switch' ? (port === 'case1' ? 'Case 1' : port === 'case2' ? 'Case 2' : 'Other') : s.kind === 'outlier'
+                {s.kind === 'switch'
+                  ? portrait
+                    ? ['1', '2', 'Other'][i]
+                    : ['Case 1', 'Case 2', 'Other'][i]
+                  : s.kind === 'outlier'
                   ? port === 'yes'
                     ? 'Flag'
                     : 'Rest'

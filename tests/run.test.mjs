@@ -181,3 +181,19 @@ test('outlier example round-trips through the real HTTP handler', async () => {
   assert.deepEqual(response.results[0].rows,[['CR-103','Tarabai Park','₹4,500']])
   assert.deepEqual(await (await post(JSON.stringify(request))).json(),response)
 })
+
+test('dispatch example assigns all three queues in source order and can be replayed', async () => {
+  const res = await fetch(url + '?example=dispatch')
+  assert.equal(res.status, 200)
+  const { request, response } = await res.json()
+  const { trace, results } = response
+  assert.deepEqual(trace[1].routed, { case1: 3, case2: 3, other: 2 })
+  assert.equal(results.length, 1)
+  assert.deepEqual(results[0].rows.map((row) => row[0]), request.rows.map((row) => row[0]))
+  assert.deepEqual(results[0].rows.map((row) => row[3]), [
+    'Payments', 'Access', 'General', 'Payments', 'Access', 'General', 'Payments', 'Access',
+  ])
+  assert.ok(request.rows.every((row) => row[3] === ''))
+  assert.deepEqual(await (await post(JSON.stringify(request))).json(), response)
+  assert.equal((await fetch(url + '?example=constructor')).status, 405)
+})

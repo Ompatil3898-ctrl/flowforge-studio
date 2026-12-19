@@ -213,9 +213,52 @@ def outlier_check(browser, phone=False):
     print(("Phone" if phone else "Desktop") + " outlier split, rupees, run log and reload passed.")
 
 
+def ticket_dispatch(browser, phone=False):
+    page = visit(browser, phone=phone)
+    page.get_by_title("Templates", exact=True).click()
+    page.get_by_text("Ticket dispatch", exact=True).click()
+    expect(page.locator(".block-card")).to_have_count(7)
+    run(page, ["8"])
+    queues = page.locator("tbody tr td:last-child")
+    expect(queues).to_have_text(["Payments", "Access", "General", "Payments",
+                                 "Access", "General", "Payments", "Access"])
+    if phone:
+        labels = page.locator(".port-label small")
+        expect(labels).to_have_count(3)
+        assert labels.evaluate_all("""els => els.slice(1).every((el, i) =>
+            els[i].getBoundingClientRect().right + 1 < el.getBoundingClientRect().left)""")
+    page.get_by_role("button", name="Run log").click()
+    expect(page.locator("tbody")).to_contain_text("Case 1 (3) · Case 2 (3) · Other (2)")
+    if phone:
+        page.locator('[data-id="rule"] .block-title').tap()
+    page.get_by_label("Case 2 value").fill("Shipping")
+    if phone:
+        page.get_by_title("Close inspector").tap()
+    run(page, ["8"])
+    expect(queues).to_have_text(["Payments", "General", "Access", "Payments",
+                                 "General", "General", "Payments", "General"])
+    page.get_by_title("Templates", exact=True).click()
+    with page.expect_download() as exported:
+        page.get_by_text("Export workflow", exact=True).click()
+    saved = Path(exported.value.path()).read_bytes()
+    assert b"Q-101" not in saved
+    page.get_by_text("Stock monitor", exact=True).click()
+    page.get_by_title("Templates", exact=True).click()
+    page.get_by_label("Open workflow JSON").set_input_files({
+        "name": "dispatch.json", "mimeType": "application/json", "buffer": saved,
+    })
+    expect(page.get_by_title("Rename workflow")).to_have_text("Ticket dispatch")
+    run(page, ["8"])
+    expect(queues.nth(2)).to_have_text("Access")
+    page.close()
+    print(("Phone" if phone else "Desktop") + " dispatch routing, edits, export and import passed.")
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROME_BIN") or None)
+        ticket_dispatch(browser)
+        ticket_dispatch(browser, phone=True)
         desktop(browser)
         phone(browser)
         workspace(browser)

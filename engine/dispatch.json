@@ -1,0 +1,32 @@
+{
+  "columns": ["Ticket", "Topic", "Subject", "Queue"],
+  "rows": [
+    ["Q-101", "Billing", "Duplicate charge", ""],
+    ["Q-102", "Account", "Lost sign-in link", ""],
+    ["Q-103", "Shipping", "Late parcel", ""],
+    ["Q-104", "billing", "Invoice correction", ""],
+    ["Q-105", "Account", "Update profile", ""],
+    ["Q-106", "Product", "Size chart", ""],
+    ["Q-107", "Billing", "Refund status", ""],
+    ["Q-108", "Account", "Reset password", ""]
+  ],
+  "nodes": [
+    {"id":"input","kind":"source","name":"Support requests","x":0,"y":270},
+    {"id":"rule","kind":"switch","name":"Route by topic","field":"Topic","value":"Billing","value2":"Account","x":300,"y":270},
+    {"id":"payments","kind":"transform","name":"Payments desk","field":"Queue","mode":"set","value":"Payments","x":660,"y":0},
+    {"id":"access","kind":"transform","name":"Account desk","field":"Queue","mode":"set","value":"Access","x":660,"y":270},
+    {"id":"general","kind":"transform","name":"General support","field":"Queue","mode":"set","value":"General","x":660,"y":540},
+    {"id":"combine","kind":"merge","name":"Restore ticket order","x":970,"y":270},
+    {"id":"assigned","kind":"output","name":"Assigned tickets","x":1270,"y":270}
+  ],
+  "links": [
+    {"from":"input","port":"out","to":"rule"},
+    {"from":"rule","port":"case1","to":"payments"},
+    {"from":"rule","port":"case2","to":"access"},
+    {"from":"rule","port":"other","to":"general"},
+    {"from":"payments","port":"out","to":"combine"},
+    {"from":"access","port":"out","to":"combine"},
+    {"from":"general","port":"out","to":"combine"},
+    {"from":"combine","port":"out","to":"assigned"}
+  ]
+}
