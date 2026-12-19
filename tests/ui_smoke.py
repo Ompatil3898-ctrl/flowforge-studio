@@ -191,6 +191,28 @@ def ml_split(browser, phone=False):
     print(("Phone" if phone else "Desktop") + " ML split passed: counts, boundaries, validation, reload.")
 
 
+def outlier_check(browser, phone=False):
+    page = visit(browser, phone=phone)
+    page.get_by_title("Templates", exact=True).click()
+    page.get_by_text("Unusual courier fees", exact=True).click()
+    run(page, ["1", "7"])
+    expect(page.locator("tbody")).to_contain_text("₹4,500")
+    if phone:
+        labels = page.locator(".port-label small")
+        expect(labels).to_have_count(2)
+        assert labels.evaluate_all("(els) => els[0].getBoundingClientRect().right + 2 < els[1].getBoundingClientRect().left")
+    page.get_by_role("button", name="Run log").click()
+    expect(page.locator("tbody")).to_contain_text("3-NN · Flagged 1 · Typical 7")
+    if phone:
+        page.locator('[data-id="rule"] .block-title').tap()
+    expect(page.locator(".path.yes")).to_contain_text("Review")
+    page.reload()
+    expect(page.get_by_title("Rename workflow")).to_have_text("Unusual courier fees")
+    run(page, ["1", "7"])
+    page.close()
+    print(("Phone" if phone else "Desktop") + " outlier split, rupees, run log and reload passed.")
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROME_BIN") or None)
@@ -200,4 +222,6 @@ if __name__ == "__main__":
         workspace(browser, phone=True)
         ml_split(browser)
         ml_split(browser, phone=True)
+        outlier_check(browser)
+        outlier_check(browser, phone=True)
         browser.close()

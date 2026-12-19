@@ -8,7 +8,18 @@ import {
   RotateCcw,
   PanelRightClose,
 } from 'lucide-react'
-import { ops, specs, type Operator, type Sheet, type Step, type Run, download } from './model'
+import {
+  ops,
+  branches,
+  specs,
+  type Operator,
+  type Sheet,
+  type Step,
+  type Run,
+  download,
+} from './model'
+const rowCount = (n: number) => n + (n === 1 ? ' row' : ' rows')
+
 type Props = {
   step: Step
   sheet: Sheet | null
@@ -96,10 +107,10 @@ export default function Inspector({
               )}
             </>
           )}
-          {(s.kind === 'split' || s.kind === 'cluster' || s.kind === 'unique') && (
+          {(branches(s.kind) || s.kind === 'unique') && (
             <>
               <div className="group-title">
-                {s.kind === 'cluster'
+                {s.kind === 'cluster' || s.kind === 'outlier'
                   ? 'Numeric feature'
                   : s.kind === 'split'
                     ? 'Rule'
@@ -122,6 +133,24 @@ export default function Inspector({
               </label>
             </>
           )}
+          {s.kind === 'outlier' && (
+            <>
+              <p>
+                Compare each number with its three nearest neighbours. An unusually large gap flags
+                a row for review. Use at least six numeric rows.
+              </p>
+              <div className="group-title">Output paths</div>
+              <div className="path yes">
+                <i />
+                <b>Flag</b>Review{trace && <span>{rowCount(trace.routed.yes)}</span>}
+              </div>
+              <div className="path no">
+                <i />
+                <b>Rest</b>Typical{trace && <span>{rowCount(trace.routed.no)}</span>}
+              </div>
+              <p>Check flagged values before changing them. Rare values may be correct.</p>
+            </>
+          )}
           {s.kind === 'cluster' && (
             <>
               <p>
@@ -133,13 +162,13 @@ export default function Inspector({
                 <i />
                 <b>High</b>
                 {trace?.bands ? 'From ' + trace.bands.highMin : 'Larger values'}
-                {trace && <span>{trace.routed.yes} rows</span>}
+                {trace && <span>{rowCount(trace.routed.yes)}</span>}
               </div>
               <div className="path no">
                 <i />
                 <b>Low</b>
                 {trace?.bands ? 'Up to ' + trace.bands.lowMax : 'Smaller values'}
-                {trace && <span>{trace.routed.no} rows</span>}
+                {trace && <span>{rowCount(trace.routed.no)}</span>}
               </div>
               {trace?.count === 0 && <p>No rows reached this step.</p>}
               {trace?.bands && (
@@ -177,7 +206,7 @@ export default function Inspector({
                   <i />
                   <b>{p === 'yes' ? 'Yes' : 'No'}</b>
                   {p === 'yes' ? 'Matches rule' : 'Otherwise'}
-                  {trace && <span>{trace.routed[p]} rows</span>}
+                  {trace && <span>{rowCount(trace.routed[p])}</span>}
                 </div>
               ))}
               {isNumber && (
@@ -205,7 +234,7 @@ export default function Inspector({
               <div className="group-title">Export</div>
               <p>
                 {result
-                  ? result.rows.length + ' rows ready. Export includes the column headers.'
+                  ? rowCount(result.rows.length) + ' ready. Export includes the column headers.'
                   : 'Run this workflow to collect rows. Export the results as a CSV.'}
               </p>
               <button

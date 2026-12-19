@@ -1,3 +1,4 @@
+import outliers from '../engine/outliers.json' with { type: 'json' }
 import delivery from '../engine/delivery.json' with { type: 'json' }
 import Papa from 'papaparse'
 import {
@@ -8,6 +9,7 @@ import {
   Scissors,
   Table2,
   ChartScatter,
+  ScanSearch,
 } from 'lucide-react'
 
 export const specs = {
@@ -19,6 +21,12 @@ export const specs = {
   },
   split: { label: 'Condition', icon: GitFork, tone: 'violet', hint: 'Split rows by a rule' },
   cluster: { label: 'ML split', icon: ChartScatter, tone: 'cyan', hint: 'Find two numeric groups' },
+  outlier: {
+    label: 'Find outliers',
+    icon: ScanSearch,
+    tone: 'peach',
+    hint: 'Flag isolated numeric values',
+  },
   trim: { label: 'Trim spaces', icon: Scissors, tone: 'cyan', hint: 'Trim every cell' },
   unique: {
     label: 'Deduplicate',
@@ -50,17 +58,21 @@ export type Step = {
 }
 export type Link = { from: string; port: string; to: string }
 export type Graph = { name: string; steps: Step[]; links: Link[]; example: number; custom: boolean }
+export function branches(kind: Kind) {
+  return kind === 'split' || kind === 'cluster' || kind === 'outlier'
+}
 export type Sheet = { columns: string[]; rows: string[][]; filename: string }
 export type Run = {
   trace: {
     id: string
     count: number
+    neighbors?: number
     bands?: { highMin: number; lowMax: number }
     routed: Record<string, number>
   }[]
   results: { id: string; rows: string[][] }[]
 }
-export const palette: Kind[] = ['split', 'cluster', 'trim', 'unique', 'output']
+export const palette: Kind[] = ['split', 'cluster', 'outlier', 'trim', 'unique', 'output']
 export const samples = [
   {
     title: 'Internship tracker',
@@ -141,7 +153,19 @@ export const samples = [
     note: 'Learn two groups from delivery times with ML split.',
     sheet: { filename: 'deliveries.csv', columns: delivery.columns, rows: delivery.rows },
   },
+  {
+    title: 'Unusual courier fees',
+    rule: 'Fee scan',
+    field: 'Courier fee',
+    yes: 'Review fee',
+    no: 'Typical fees',
+    icon: ScanSearch,
+    note: 'Flag isolated rupee amounts using nearest neighbours.',
+    ml: 'outlier',
+    sheet: { filename: 'courier-fees.csv', columns: outliers.columns, rows: outliers.rows },
+  },
 ] satisfies Array<{
+  ml?: 'outlier'
   title: string
   field: string
   value?: string
@@ -167,7 +191,7 @@ export function template(index: number): Graph {
         name: s.rule,
         ...(s.op
           ? { kind: 'split' as const, op: s.op, value: s.value }
-          : { kind: 'cluster' as const }),
+          : { kind: s.ml ?? ('cluster' as const) }),
         x: 295,
         y: 116,
         field: s.field,
@@ -254,7 +278,7 @@ function cleanGraph(g: Graph): Graph {
       text(s.name, 50) && [s.x, s.y].every((n) => Number.isFinite(n) && Math.abs(n) <= 1_000_000),
     )
     const step: Step = { id: s.id, name: s.name, kind: s.kind, x: s.x, y: s.y }
-    if (s.kind === 'split' || s.kind === 'cluster' || s.kind === 'unique') {
+    if (branches(s.kind) || s.kind === 'unique') {
       check(text(s.field, 80))
       step.field = s.field
     }
@@ -274,8 +298,8 @@ function cleanGraph(g: Graph): Graph {
     check(link && kinds.has(link.from) && kinds.has(link.to))
     const { from, to, port } = link
     const kind = kinds.get(from)
-    check(to !== 'input' && !parents.has(to) && kind !== 'output')
-    check(kind === 'split' || kind === 'cluster' ? ['yes', 'no'].includes(port) : port === 'out')
+    check(kind && to !== 'input' && !parents.has(to) && kind !== 'output')
+    check(branches(kind) ? ['yes', 'no'].includes(port) : port === 'out')
     const key = from + ':' + port
     check(!used.has(key))
     used.add(key)

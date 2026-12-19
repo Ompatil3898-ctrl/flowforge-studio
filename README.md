@@ -51,6 +51,7 @@ The file includes field names, rule values, node names and positions. Review tho
 | CSV input | Exactly one per workflow. UTF-8, up to 300 KB, 2,000 data rows, 40 unique named columns. |
 | Condition | Yes and No must both connect. Numeric rules accept plain numbers and rupee amounts. Blank or nonnumeric cells follow No for numeric rules. Text comparisons ignore case and surrounding spaces. |
 | ML split | Learns a High and Low group from a numeric column. In workflow JSON, High uses the yes port and Low uses no. |
+| Find outliers | Uses the distance to the third nearest numeric value to flag isolated rows for review. |
 | Trim spaces | Removes leading and trailing whitespace in every column. |
 | Deduplicate | Retains the first row for each normalized key. Blank keys are preserved. |
 | CSV output | Collects rows in input order. CSV exports include headers and guard against spreadsheet formula prefixes. |
@@ -74,6 +75,12 @@ endpoint=https://flowforge-studio-om.vercel.app/api/run
 curl -fsS "$endpoint?example=delivery" | jq '.request' | \
   curl -fsS -H 'Content-Type: application/json' --data-binary @- "$endpoint"
 ```
+
+## Flag unusual courier fees
+
+Open **Templates → Unusual courier fees** or [try the read-only example](https://flowforge-studio-om.vercel.app/api/run?example=outliers). Seven synthetic invoices have fees from ₹450 to ₹521. Invoice CR-103 has a ₹4,500 fee, so **Find outliers** routes it to **Review fee**.
+
+For each input value, the step measures its distance to the third closest other row. It flags distances above the upper quartile plus 1.5 times the interquartile range of the distances. This is a one-dimensional nearest-neighbour detector. It needs six or more valid numbers, rejects blank cells and keeps both groups in input order. A flag suggests review. A repeated unusual fee may blend into its own group. No external model or paid API is involved.
 
 ## Filter rupee amounts
 

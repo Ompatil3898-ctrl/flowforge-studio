@@ -1,0 +1,24 @@
+{
+  "columns": ["Invoice", "Route", "Courier fee"],
+  "rows": [
+    ["CR-101", "Shahupuri", "₹450"],
+    ["CR-102", "Rajarampuri", "₹479"],
+    ["CR-103", "Tarabai Park", "₹4,500"],
+    ["CR-104", "Kasba Bawda", "₹488"],
+    ["CR-105", "Nagala Park", "₹497"],
+    ["CR-106", "Ruikar Colony", "₹499"],
+    ["CR-107", "Udyam Nagar", "₹509"],
+    ["CR-108", "Shivaji Park", "₹521"]
+  ],
+  "nodes": [
+    {"id": "input", "kind": "source", "name": "Import CSV"},
+    {"id": "rule", "kind": "outlier", "name": "Fee scan", "field": "Courier fee"},
+    {"id": "pass", "kind": "output", "name": "Review fee"},
+    {"id": "rest", "kind": "output", "name": "Typical fees"}
+  ],
+  "links": [
+    {"from": "input", "port": "out", "to": "rule"},
+    {"from": "rule", "port": "yes", "to": "pass"},
+    {"from": "rule", "port": "no", "to": "rest"}
+  ]
+}

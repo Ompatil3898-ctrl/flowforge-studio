@@ -63,7 +63,7 @@ export default function Timer({ name, rows, active, save, close }: Props) {
           </button>
         </div>
         <p className="truncate">
-          {name} · {rows.toLocaleString()} input rows
+          {name} · {rows.toLocaleString()} input {rows === 1 ? 'row' : 'rows'}
         </p>
         {active && (
           <div className="draft-card">

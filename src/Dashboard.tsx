@@ -352,7 +352,8 @@ export default function Dashboard({
                   <strong className="truncate">{r.name}</strong>
                   <small>
                     {r.scheduled && 'Scheduled · '}
-                    {r.success ? 'Success' : 'Failed'} · {r.rows} input rows
+                    {r.success ? 'Success' : 'Failed'} · {r.rows} input{' '}
+                    {r.rows === 1 ? 'row' : 'rows'}
                   </small>
                 </span>
                 <time dateTime={r.created_at}>{describe(r.created_at)}</time>

@@ -1,3 +1,4 @@
+import outliers from '../engine/outliers.json' with { type: 'json' }
 import delivery from '../engine/delivery.json' with { type: 'json' }
 import express from 'express'
 import { execute, InputError } from '../engine/flow.mjs'
@@ -8,8 +9,9 @@ app.disable('etag')
 app.use((req, res, next) => {
   res.set('Cache-Control', 'private, no-store')
   // A reproducible public example. Only POST accepts caller-provided workflows.
-  if (req.method === 'GET' && req.query.example === 'delivery') {
-    return res.json({ request: delivery, response: execute(delivery) })
+  if (req.method === 'GET' && ['delivery','outliers'].includes(req.query.example)) {
+    const request = req.query.example === 'delivery' ? delivery : outliers
+    return res.json({ request, response: execute(request) })
   }
   if (req.method !== 'POST')
     return res.set('Allow', 'GET, POST').status(405).json({ error: 'Use POST or GET ?example=delivery.' })

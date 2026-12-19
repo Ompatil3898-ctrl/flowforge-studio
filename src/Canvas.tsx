@@ -29,6 +29,7 @@ import {
 } from 'lucide-react'
 import {
   ops,
+  branches,
   specs,
   palette,
   type Link,
@@ -76,6 +77,7 @@ function Block({ data }: NodeProps<BlockNode>) {
       ' ',
     ),
     cluster: (s.field || 'Select field') + ' · k-means',
+    outlier: (s.field || 'Select field') + ' · 3-NN',
     trim: 'All columns',
     unique: s.field || 'Select field',
     output: 'Export as CSV',
@@ -95,7 +97,9 @@ function Block({ data }: NodeProps<BlockNode>) {
         </span>
         <div className="min-w-0">
           <span className="eyebrow">{spec.label}</span>
-          <b className="truncate block">{s.name || 'Untitled'}</b>
+          <b className="truncate block" title={s.name}>
+            {s.name || 'Untitled'}
+          </b>
         </div>
         {invalid ? (
           <CircleAlert size={16} className="red status" />
@@ -113,7 +117,7 @@ function Block({ data }: NodeProps<BlockNode>) {
           </span>
         )}
       </div>
-      {s.kind === 'split' || s.kind === 'cluster'
+      {branches(s.kind)
         ? ['yes', 'no'].map((port, i) => (
             <div
               key={port}
@@ -122,13 +126,17 @@ function Block({ data }: NodeProps<BlockNode>) {
             >
               <Handle type="source" position={outgoing} id={port} />
               <small>
-                {s.kind === 'cluster'
+                {s.kind === 'outlier'
                   ? port === 'yes'
-                    ? 'High'
-                    : 'Low'
-                  : port === 'yes'
-                    ? 'Yes'
-                    : 'No'}
+                    ? 'Flag'
+                    : 'Rest'
+                  : s.kind === 'cluster'
+                    ? port === 'yes'
+                      ? 'High'
+                      : 'Low'
+                    : port === 'yes'
+                      ? 'Yes'
+                      : 'No'}
                 {trace ? ' · ' + trace.routed[port] : ''}
               </small>
             </div>
@@ -293,8 +301,7 @@ export default function Canvas(props: Props) {
       name: specs[kind].label,
       ...savedPosition(pos, portrait),
     }
-    if (kind === 'split' || kind === 'cluster' || kind === 'unique')
-      step.field = props.sheet?.columns[0] || ''
+    if (branches(kind) || kind === 'unique') step.field = props.sheet?.columns[0] || ''
     if (kind === 'split') Object.assign(step, { op: 'filled', value: '' })
     edit({ ...graph, steps: [...graph.steps, step] })
     select(step.id)

@@ -1057,12 +1057,10 @@ tr:hover td {
 .portrait .port-label small,
 .portrait .port-label.no small {
   top: 12px;
-  left: 1px;
+  left: 0;
+  transform: translateX(-50%);
   font-size: 13px;
-}
-.portrait .port-label.no small {
-  left: auto;
-  right: 1px;
+  pointer-events: none;
 }
 .portrait .block-card .react-flow__handle {
   width: 16px;

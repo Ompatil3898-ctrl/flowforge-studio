@@ -1,13 +1,14 @@
+import { flagOutliers } from './outliers.mjs'
 import { fitTwoGroups } from './cluster.mjs'
 
 // The server receives row arrays, not executable rules. A row follows a single
 // path, so even a complex split never multiplies the number of output rows.
 const operators = new Set(['gte', 'lt', 'eq', 'contains', 'filled'])
-const kinds = new Set(['source', 'split', 'cluster', 'trim', 'unique', 'output'])
+const kinds = new Set(['source', 'split', 'cluster', 'outlier', 'trim', 'unique', 'output'])
 const text = (s, length) => typeof s === 'string' && s.length <= length
 const validId = (id) => text(id, 48) && /^[a-zA-Z][\w-]*$/.test(id)
 const ports = (kind) =>
-  kind === 'split' || kind === 'cluster' ? ['yes', 'no'] : kind === 'output' ? [] : ['out']
+  kind === 'split' || kind === 'cluster' || kind === 'outlier' ? ['yes', 'no'] : kind === 'output' ? [] : ['out']
 // Validate grouping before stripping separators. A malformed 1,50 must not become 150.
 const amount = /^([+-]?)\s*(?:₹|INR)?\s*(\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(\.\d+)?$/i
 function parseAmount(value) {
@@ -78,7 +79,7 @@ export function execute(payload) {
       !n.name.trim()
     )
       throw new InputError('Check step IDs, names and types.')
-    if (['split', 'cluster', 'unique'].includes(n.kind) && !columns.includes(n.field))
+    if (['split', 'cluster', 'outlier', 'unique'].includes(n.kind) && !columns.includes(n.field))
       throw new InputError('Select a column from this input.', n.id)
     if (n.kind === 'split') {
       if (!operators.has(n.op) || !text(n.value, 128) || (n.op !== 'filled' && !n.value.trim()))
@@ -117,7 +118,7 @@ export function execute(payload) {
     const index = columns.indexOf(n.field)
     const groups = { out: batch, yes: [], no: [] }
     let bands
-    if (n.kind === 'cluster') {
+    if (n.kind === 'cluster' || n.kind === 'outlier') {
       if (batch.length) {
         const values = batch.map((row) => parseAmount(row[index]))
         const invalid = values.filter((value) => !Number.isFinite(value)).length
@@ -130,10 +131,16 @@ export function execute(payload) {
               '. Choose a numeric column or clean the input.',
             n.id,
           )
+        if(n.kind==='outlier'){
+          const flags = flagOutliers(values)
+          if(!flags) throw new InputError('Outlier detection needs 6 or more numeric rows with finite distances.',n.id)
+          batch.forEach((row,i)=>groups[flags[i]?'yes':'no'].push(row))
+        } else {
         bands = fitTwoGroups(values)
         if (!bands) throw new InputError('Clustering needs at least two distinct numbers.', n.id)
         const { highMin } = bands
         batch.forEach((row, i) => groups[values[i] >= highMin ? 'yes' : 'no'].push(row))
+        }
       }
     } else if (n.kind === 'split') {
       for (const row of batch) groups[matches(row[index], n.op, n.value) ? 'yes' : 'no'].push(row)
@@ -153,6 +160,7 @@ export function execute(payload) {
       id: n.id,
       count: batch.length,
       ...(bands ? { bands } : {}),
+      ...(n.kind==='outlier' ? {neighbors:3} : {}),
       routed: Object.fromEntries(ports(n.kind).map((p) => [p, groups[p].length])),
     })
     for (const port of ports(n.kind)) {

@@ -8,6 +8,8 @@ async function mountApi(server) {
 }
 
 export default defineConfig({
+  // Keep the graph library cacheable when only app rules or screens change.
+  build: { rollupOptions: { output: { manualChunks: { canvas: ['@xyflow/react'] } } } },
   plugins: [
     react(),
     tailwind(),

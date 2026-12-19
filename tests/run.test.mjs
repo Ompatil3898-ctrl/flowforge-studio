@@ -173,3 +173,11 @@ test('public example executes the same ML workflow as the editor and is replayab
   assert.deepEqual(await (await post(JSON.stringify(request))).json(), expected)
   assert.equal((await fetch(url + '?example=unknown')).status, 405)
 })
+
+test('outlier example round-trips through the real HTTP handler', async () => {
+  const res=await fetch(url+'?example=outliers')
+  assert.equal(res.status,200)
+  const {request,response}=await res.json()
+  assert.deepEqual(response.results[0].rows,[['CR-103','Tarabai Park','₹4,500']])
+  assert.deepEqual(await (await post(JSON.stringify(request))).json(),response)
+})
