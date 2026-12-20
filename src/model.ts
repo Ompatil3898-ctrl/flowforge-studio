@@ -1,3 +1,8 @@
+import sales from '../engine/sales.json' with { type: 'json' }
+import changes from '../engine/changes.json' with { type: 'json' }
+import { inputs, ports } from '../engine/actions.mjs'
+import { additions, controls, categories } from './catalog.ts'
+import { renderReport } from './exports.ts'
 import limits from '../engine/limits.json' with { type: 'json' }
 export { limits }
 import dispatch from '../engine/dispatch.json' with { type: 'json' }
@@ -17,6 +22,7 @@ import {
 } from 'lucide-react'
 
 export const specs = {
+  ...additions,
   source: {
     label: 'CSV input',
     icon: FileSpreadsheet,
@@ -38,9 +44,24 @@ export const specs = {
     tone: 'peach',
     hint: 'Keep the first entry per key',
   },
-  switch: { label: 'Switch', icon: GitFork, tone: 'violet', hint: 'Route two exact values and a fallback' },
-  merge: { label: 'Merge', icon: Waypoints, tone: 'mint', hint: 'Combine branches in input row order' },
-  transform: { label: 'Transform', icon: Scissors, tone: 'cyan', hint: 'Change text in one column' },
+  switch: {
+    label: 'Switch',
+    icon: GitFork,
+    tone: 'violet',
+    hint: 'Route two exact values and a fallback',
+  },
+  merge: {
+    label: 'Merge',
+    icon: Waypoints,
+    tone: 'mint',
+    hint: 'Combine branches in input row order',
+  },
+  transform: {
+    label: 'Transform',
+    icon: Scissors,
+    tone: 'cyan',
+    hint: 'Change text in one column',
+  },
   output: { label: 'CSV output', icon: Table2, tone: 'blue', hint: 'Collect results for export' },
 }
 export const ops = {
@@ -56,6 +77,7 @@ export type Step = {
   id: string
   name: string
   kind: Kind
+  config?: Record<string, string>
   x: number
   y: number
   field?: string
@@ -67,17 +89,18 @@ export type Step = {
 }
 export type Link = { from: string; port: string; to: string }
 export type Graph = { name: string; steps: Step[]; links: Link[]; example: number; custom: boolean }
-export function branches(kind: Kind) {
-  return kind === 'split' || kind === 'cluster' || kind === 'outlier'
-}
-export function outputPorts(kind: Kind): string[] {
-  return kind === 'switch' ? ['case1', 'case2', 'other'] : branches(kind) ? ['yes', 'no'] : kind === 'output' ? [] : ['out']
-}
+export const outputPorts = ports
 export function usesField(kind: Kind) {
-  return branches(kind) || kind === 'unique' || kind === 'switch' || kind === 'transform'
+  return (
+    ['split', 'cluster', 'outlier'].includes(kind) ||
+    kind === 'unique' ||
+    kind === 'switch' ||
+    kind === 'transform'
+  )
 }
 export function createsCycle(links: Link[], from: string, to: string) {
-  const pending = [to], seen = new Set<string>()
+  const pending = [to],
+    seen = new Set<string>()
   while (pending.length) {
     const id = pending.pop()!
     if (id === from) return true
@@ -87,7 +110,7 @@ export function createsCycle(links: Link[], from: string, to: string) {
   }
   return false
 }
-export type Sheet = { columns: string[]; rows: string[][]; filename: string }
+export type Sheet = { columns: string[]; rows: string[][]; filename: string; live?: boolean }
 export type Run = {
   trace: {
     id: string
@@ -96,9 +119,9 @@ export type Run = {
     bands?: { highMin: number; lowMax: number }
     routed: Record<string, number>
   }[]
-  results: { id: string; rows: string[][] }[]
+  results: { id: string; columns?: string[]; rows: string[][] }[]
 }
-export const palette: Kind[] = ['split', 'cluster', 'outlier', 'trim', 'unique', 'switch', 'merge', 'transform', 'output']
+export const palette: Kind[] = Object.values(categories).flat()
 export const samples = [
   {
     title: 'Internship tracker',
@@ -198,32 +221,55 @@ export const samples = [
     sheet: { filename: 'dispatch.csv', columns: dispatch.columns, rows: dispatch.rows },
     workflow: dispatch,
   },
-] satisfies Array<{
-  ml?: 'outlier'
-  title: string
-  field: string
-  value?: string
-  value2?: string
-  mode?: 'upper' | 'lower' | 'set'
-  op?: Operator
-  icon: typeof Table2
-  note: string
-  sheet: Sheet
-} & ({ rule: string; yes: string; no: string } | { workflow: typeof dispatch })>
+  {
+    title: 'City sales report',
+    field: 'Status',
+    icon: Table2,
+    note: 'Filter paid orders, calculate revenue and rank cities.',
+    sheet: { filename: 'orders.json', columns: sales.columns, rows: sales.rows },
+    workflow: sales,
+  },
+  {
+    title: 'GitHub changelog',
+    field: 'Date',
+    icon: additions.githubCommits.icon,
+    note: 'Demo data · select GitHub commits to load a public repo.',
+    sheet: { filename: 'Demo commits', columns: changes.columns, rows: changes.rows },
+    workflow: changes,
+  },
+] satisfies Array<
+  {
+    ml?: 'outlier'
+    title: string
+    field: string
+    value?: string
+    value2?: string
+    mode?: 'upper' | 'lower' | 'set'
+    op?: Operator
+    icon: typeof Table2
+    note: string
+    sheet: Sheet
+  } & (
+    | { rule: string; yes: string; no: string }
+    | { workflow: typeof dispatch | typeof sales | typeof changes }
+  )
+>
 
 export function template(index: number): Graph {
   const s = samples[index]
   if (s.workflow) {
-    return decodeWorkflow(JSON.stringify({
-      format: 'flowforge/1',
-      graph: {
-        name: s.title,
-        example: index,
-        custom: false,
-        steps: s.workflow.nodes,
-        links: s.workflow.links,
-      },
-    }))
+    return decodeWorkflow(
+      JSON.stringify({
+        format: 'flowforge/1',
+        graph: {
+          name: s.title,
+          example: index,
+          custom: false,
+          steps: s.workflow.nodes,
+          links: s.workflow.links,
+        },
+      }),
+    )
   }
   return {
     name: s.title,
@@ -277,7 +323,19 @@ export function parseFile(text: string, filename: string): Sheet {
   return { columns, rows, filename }
 }
 
-export function download(columns: string[], rows: string[][], name: string) {
+export function download(columns: string[], rows: string[][], name: string, kind = 'output') {
+  if (kind === 'jsonOutput' || kind === 'markdown') {
+    const json = kind === 'jsonOutput'
+    const file = new Blob([renderReport(kind, columns, rows)], {
+      type: json ? 'application/json' : 'text/markdown;charset=utf-8',
+    })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(file)
+    a.download = (name.replace(/[^a-z0-9_-]+/gi, '-') || 'report') + (json ? '.json' : '.md')
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    return
+  }
   const csv = Papa.unparse([columns, ...rows], {
     escapeFormulae: /^\s*[=+@\-\uFF1D\uFF0B\uFF0D\uFF20]|^[\t\r\n]/,
   })
@@ -317,12 +375,22 @@ function cleanGraph(g: Graph): Graph {
     check(
       typeof s.kind === 'string' &&
         Object.hasOwn(specs, s.kind) &&
-        (s.id === 'input') === (s.kind === 'source'),
+        (s.id === 'input') === inputs.includes(s.kind),
     )
     check(
       text(s.name, 50) && [s.x, s.y].every((n) => Number.isFinite(n) && Math.abs(n) <= 1_000_000),
     )
     const step: Step = { id: s.id, name: s.name, kind: s.kind, x: s.x, y: s.y }
+    if (controls(s.kind).length) {
+      check(s.config && typeof s.config === 'object' && !Array.isArray(s.config))
+      step.config = Object.fromEntries(
+        controls(s.kind).map((k) => {
+          const value = s.config![k]
+          check(text(value, 200))
+          return [k, value]
+        }),
+      )
+    }
     if (usesField(s.kind)) {
       check(text(s.field, 80))
       step.field = s.field

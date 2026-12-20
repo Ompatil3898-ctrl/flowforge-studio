@@ -43,6 +43,8 @@ import {
   type Run,
   type Step,
 } from './model'
+import { fetchFeed, isFeed, parseRecords } from './sources'
+import { columnsBefore } from './catalog'
 import Timer, { describeTime } from './Timer'
 import { afterRun, type Schedule } from './schedule'
 import { execute as executeInBrowser, InputError } from '../engine/flow.mjs'
@@ -104,7 +106,34 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
   const target = graph.steps.find((s) => s.id === selected)
   const small = () => window.innerWidth <= 900
   const error = (text: string) => setNotice({ text, bad: true })
-  const upload = () => file.current?.click()
+  const source = graph.steps.find((s) => s.id === 'input')!
+  const upload = () => (isFeed(source) ? select('input') : file.current?.click())
+  const jsonInput = source.kind === 'jsonInput'
+  async function connect() {
+    if (busy || running.current) return
+    running.current = true
+    setBusy(true)
+    setSchedule(null)
+    try {
+      const loaded = await fetchFeed(source)
+      setPast((prev) => [...prev.slice(-39), snap])
+      setFuture([])
+      replace({ graph: { ...graph, custom: true }, sheet: { ...loaded, live: true } })
+      setNotice({
+        text: loaded.rows.length + ' public records loaded. Run to refresh and process.',
+      })
+      if (small()) select('')
+    } catch (e) {
+      error(
+        e instanceof TypeError
+          ? 'Cannot reach GitHub. Check the connection.'
+          : (e as Error).message,
+      )
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
   useEffect(() => {
     if (cloud) return
     try {
@@ -135,7 +164,14 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
     setFuture([])
     replace(next, layoutOnly)
   }
-  const edit = (g: Graph, layoutOnly = false) => commit({ graph: g, sheet }, layoutOnly)
+  const edit = (g: Graph, layoutOnly = false) => {
+    const next = g.steps.find((s) => s.id === 'input')!
+    const changed = source.kind !== next.kind || source.config?.repo !== next.config?.repo
+    commit(
+      { graph: changed ? { ...g, custom: true } : g, sheet: changed ? null : sheet },
+      layoutOnly,
+    )
+  }
   function update(patch: Partial<Step>) {
     edit({ ...graph, steps: graph.steps.map((s) => (s.id === selected ? { ...s, ...patch } : s)) })
   }
@@ -197,17 +233,14 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
       }
     if (blank) next.sheet = null
     commit(next)
-    select(small() ? '' : blank ? 'input' : 'rule')
+    select(isFeed(next.graph.steps[0]) ? 'input' : small() ? '' : blank ? 'input' : 'rule')
     setModal(null)
     refit((v) => v + 1)
   }
   function swapData(next: Sheet, custom: boolean) {
     const defaults = custom ? [] : template(graph.example).steps
     const steps = graph.steps.map((s) => {
-      if (
-        !usesField(s.kind) ||
-        next.columns.includes(s.field ?? '')
-      )
+      if (!usesField(s.kind) || columnsBefore(graph, s.id, next.columns).includes(s.field ?? ''))
         return s
       const original = defaults.find((step) => step.id === s.id && step.kind === s.kind)
       return { ...s, field: original?.field ?? '' }
@@ -222,8 +255,8 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
   }
   async function readFile(f: File) {
     try {
-      if (f.size > 300_000) throw Error('Choose a CSV up to 300 KB.')
-      const parsed = parseFile(await f.text(), f.name)
+      if (f.size > 300_000) throw Error('Choose a file up to 300 KB.')
+      const parsed = (jsonInput ? parseRecords : parseFile)(await f.text(), f.name)
       swapData(parsed, true)
     } catch (e) {
       error((e as Error).message)
@@ -233,7 +266,13 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
     if (running.current || busy) return
     if (!sheet) {
       select('input')
-      return error('Choose a CSV file first.')
+      return error(
+        isFeed(source)
+          ? 'Load public data first.'
+          : jsonInput
+            ? 'Choose a JSON file first.'
+            : 'Choose a CSV file first.',
+      )
     }
     running.current = true
     setBusy(true)
@@ -244,9 +283,22 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
     const item = { name: graph.name, rows: sheet.rows.length }
     let success = false
     try {
+      let current = sheet
+      if (sheet.live && isFeed(source)) {
+        try {
+          current = { ...(await fetchFeed(source)), live: true }
+          setSnap({ graph, sheet: current })
+          item.rows = current.rows.length
+        } catch (e) {
+          throw new InputError(
+            e instanceof TypeError ? 'GitHub is unavailable. Try again.' : (e as Error).message,
+            'input',
+          )
+        }
+      }
       const payload = {
-        rows: sheet.rows,
-        columns: sheet.columns,
+        rows: current.rows,
+        columns: current.columns,
         nodes: graph.steps,
         links: graph.links,
       }
@@ -276,8 +328,8 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
         text:
           (scheduled ? 'Scheduled run complete' : 'Run complete') +
           ' · ' +
-          sheet.rows.length +
-          (sheet.rows.length === 1 ? ' row processed' : ' rows processed'),
+          item.rows +
+          (item.rows === 1 ? ' row processed' : ' rows processed'),
       })
     } catch (problem) {
       if (scheduled) setSchedule(null)
@@ -491,7 +543,14 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
           >
             <AlarmClock />
           </button>
-          <button className="ico mobile" title="Choose CSV file" disabled={busy} onClick={upload}>
+          <button
+            className="ico mobile"
+            title={
+              isFeed(source) ? 'GitHub source' : jsonInput ? 'Choose JSON file' : 'Choose CSV file'
+            }
+            disabled={busy}
+            onClick={upload}
+          >
             <FileSpreadsheet />
           </button>
           <button className="ico help" title="Help" onClick={() => setModal('help')}>
@@ -521,7 +580,9 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
             <button
               className="ico reopen"
               title="Open inspector"
-              onClick={() => select(graph.steps.find((s) => outputPorts(s.kind).length > 1)?.id || 'input')}
+              onClick={() =>
+                select(graph.steps.find((s) => outputPorts(s.kind).length > 1)?.id || 'input')
+              }
             >
               <PanelRightOpen />
             </button>
@@ -545,6 +606,8 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
             />
             <Inspector
               step={target}
+              connect={() => void connect()}
+              columns={columnsBefore(graph, target.id, sheet?.columns ?? [])}
               sheet={sheet}
               run={run}
               busy={busy}
@@ -562,8 +625,8 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
       <input
         hidden
         type="file"
-        accept=".csv,text/csv"
-        aria-label="Upload CSV file"
+        accept={jsonInput ? '.json,application/json' : '.csv,text/csv'}
+        aria-label={jsonInput ? 'Upload JSON file' : 'Upload CSV file'}
         ref={file}
         onChange={(e) => {
           const f = e.target.files?.[0]
@@ -604,7 +667,11 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
           initialView={modal === 'history' ? 'runs' : 'snapshots'}
           restore={(next) => {
             commit({ graph: next, sheet: next.custom ? null : samples[next.example].sheet })
-            select(small() ? '' : (next.steps.find((step) => outputPorts(step.kind).length > 1)?.id ?? 'input'))
+            select(
+              small()
+                ? ''
+                : (next.steps.find((step) => outputPorts(step.kind).length > 1)?.id ?? 'input'),
+            )
             refit((v) => v + 1)
             setModal(null)
             setNotice({
@@ -640,8 +707,8 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
               {modal === 'templates' ? (
                 <>
                   <p>
-                    Open a fresh example or start from a CSV. This replaces the current draft. Undo
-                    restores it during this session.
+                    Start with a template or choose an input from Add node. This replaces the
+                    current draft. Undo restores it during this session.
                   </p>
                   <div className="flex gap-2">
                     <button className="btn flex-1" disabled={busy} onClick={exportGraph}>
@@ -671,6 +738,15 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
                     Workflow JSON includes rules and field names. CSV rows and results stay out of
                     the file.
                   </p>
+                  <details className="api-note">
+                    <summary>Run from another app</summary>
+                    <p>
+                      Export this workflow. POST JSON to <code>/api/run</code> with{' '}
+                      <code>workflow</code> set to the exported object and <code>records</code> set
+                      to a flat array of objects. Each call uses the supplied data. No account or
+                      token needed.
+                    </p>
+                  </details>
                   {samples.map((s, i) => (
                     <button
                       key={s.title}
@@ -708,8 +784,9 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
                   </h3>
                   <p>
                     Select a node to edit it. Drag from a right port to a left port to connect.
-                    Select a wire, then Disconnect to insert a new node. Every path must finish at a
-                    CSV output. Tap an output port and then an input port on touch screens.
+                    Select a wire and choose Insert to add an action in one step. Every path must
+                    finish at a CSV, JSON or Markdown output. Tap an output port and then an input
+                    port on touch screens.
                   </p>
                   <h3>
                     <Save />
@@ -720,10 +797,10 @@ function App({ account, accountUnavailable }: { account?: Account; accountUnavai
                       ? 'Use My workspace to save a snapshot before refreshing. Your private editor does not autosave.'
                       : 'One draft autosaves in this browser. Use My workspace to keep versions.'}{' '}
                     Snapshots include field names and rule values. The last 30 run summaries include
-                    names, times, row counts and status. You can clear them in Run history. Manual runs
-                    send rows to the API for processing. Reload clears the current input and results.
-                    Daily cloud runs store a separate private copy of the input with your consent.
-                    Stop the daily run to remove that copy.
+                    names, times, row counts and status. You can clear them in Run history. Manual
+                    runs send rows to the API for processing. Reload clears the current input and
+                    results. Daily cloud runs store a separate private copy of the input with your
+                    consent. Stop the daily run to remove that copy.
                   </p>
                   <h3>
                     <RotateCcw />

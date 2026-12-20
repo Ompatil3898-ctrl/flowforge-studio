@@ -1,0 +1,99 @@
+{
+  "columns": [
+    "SHA",
+    "Message",
+    "Author",
+    "Date",
+    "URL"
+  ],
+  "rows": [
+    [
+      "demo-01",
+      "Add filters",
+      "demo-dev",
+      "2026-12-17T10:00:00Z",
+      ""
+    ],
+    [
+      "demo-02",
+      "Fix mobile layout",
+      "demo-team",
+      "2026-12-16T16:35:00Z",
+      ""
+    ]
+  ],
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "githubCommits",
+      "name": "GitHub commits",
+      "x": 0,
+      "y": 110,
+      "config": {
+        "repo": "Ompatil3898-ctrl/flowforge-studio"
+      }
+    },
+    {
+      "id": "rule",
+      "kind": "limit",
+      "name": "Latest ten",
+      "x": 303,
+      "y": 110,
+      "config": {
+        "take": "first",
+        "count": "10"
+      }
+    },
+    {
+      "id": "day",
+      "kind": "date",
+      "name": "Commit day",
+      "x": 606,
+      "y": 110,
+      "config": {
+        "column": "Date",
+        "period": "day"
+      }
+    },
+    {
+      "id": "headline",
+      "kind": "compose",
+      "name": "Change note",
+      "x": 909,
+      "y": 110,
+      "config": {
+        "pattern": "{{Date}} · {{Message}} ({{SHA}})",
+        "name": "Note"
+      }
+    },
+    {
+      "id": "report",
+      "kind": "jsonOutput",
+      "name": "Changelog",
+      "x": 1212,
+      "y": 110
+    }
+  ],
+  "links": [
+    {
+      "from": "input",
+      "to": "rule",
+      "port": "out"
+    },
+    {
+      "from": "rule",
+      "to": "day",
+      "port": "out"
+    },
+    {
+      "from": "day",
+      "to": "headline",
+      "port": "out"
+    },
+    {
+      "from": "headline",
+      "to": "report",
+      "port": "out"
+    }
+  ]
+}

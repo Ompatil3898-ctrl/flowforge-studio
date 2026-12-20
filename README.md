@@ -1,6 +1,6 @@
 # FlowForge Studio
 
-Build a branching CSV workflow on a canvas, run it, and download the rows that reached each output. The starter example helps a student sort internship listings by monthly stipend. It uses synthetic listings, so you can run it immediately.
+Build workflows with public GitHub data, CSV files or JSON records. Run them in the editor or call the API from another program. The starter example helps a student sort internship listings by monthly stipend. It uses synthetic listings, so you can run it immediately.
 
 [Open the live demo](https://flowforge-studio-om.vercel.app/)
 
@@ -11,7 +11,33 @@ Build a branching CSV workflow on a canvas, run it, and download the rows that r
 3. Choose an output tab and click **Export CSV**. The **Run log** lists input and routed row counts for each step.
 4. Open **Templates** to try stock monitoring or support triage. Switching templates replaces the current draft. Undo works in the same tab before a refresh.
 
-You can also start a new workflow in Templates. Upload a CSV with a header row, add a node, and connect the output port to an input port. On a phone, tap the two ports in order. Click a wire to disconnect it. Use the fit button to bring the entire graph into view.
+You can also start a new workflow in Templates. Upload a CSV with a header row, add a node, and connect the output port to an input port. On a phone, tap the two ports in order. Click a wire and choose **Insert** to add a single-path action, or **Disconnect** to remove the wire. Use the fit button to bring the entire graph into view.
+
+## Try a real workflow
+
+**Templates → GitHub changelog** opens with two synthetic records. Select the first node, enter a public repository as `owner/repository`, then click **Load public data**. Click **Run workflow** to refresh the commits, keep the latest ten, shorten the date and build a change note. Download JSON from the result tab. Never enter a token. Loading a workflow file alone makes no GitHub request.
+
+**Templates → City sales report** starts with eight synthetic orders. Filter keeps six paid orders. Calculate multiplies units by price, Summarize groups revenue by city, Sort ranks the results and Markdown report exports a table. Expect Pune 2,600, Mumbai 2,250 and Kolhapur 1,250. [Run the API example](https://flowforge-studio-om.vercel.app/api/run?example=sales).
+
+Open **Add node** to search 30 node types or browse a category. Choosing a new input replaces the single source and clears the active dataset. Undo restores the prior draft. Recheck column selections after changing the source. Click an action to edit its settings. Compose text accepts placeholders like `{{City}} earned {{Revenue}}`. Templates include workflow rules and public repository names, so review exported files before sharing.
+
+### Send JSON from another app
+
+Export the City sales report as `sales.flowforge.json`. This Node.js example posts the rules and new data together. The stateless endpoint does not store a webhook, run a background listener, read saved accounts or contact GitHub. Use non-sensitive data.
+
+```js
+import { readFile } from 'node:fs/promises'
+const workflow = JSON.parse(await readFile('sales.flowforge.json', 'utf8'))
+const records = [{ City: 'Pune', Status: 'Paid', Units: 3, Price: '₹450' }]
+const response = await fetch('https://flowforge-studio-om.vercel.app/api/run', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ workflow, records }),
+})
+const data = await response.json()
+if (!response.ok) throw Error(data.error)
+console.log(data.results[0].records) // [{ City: 'Pune', Revenue: '1350' }]
+```
 
 ## Assign a queue to each ticket
 
@@ -25,13 +51,13 @@ Open **My workspace** from the header or the panel icon in the navigation bar. *
 
 **Run history** shows the last 30 attempts, newest first. It counts successful runs and input rows for that window. Clearing history leaves snapshots intact. Guests use this browser's storage. Anyone using the same browser profile can see guest data. Use **Templates → Export workflow** for an independent backup.
 
-Snapshots contain the workflow name, node layout, rules and field names. Run summaries contain a name, timestamp, trigger, row count and success flag. Neither includes imported CSV rows or output rows. Reopen your CSV when restoring a custom workflow.
+Snapshots contain the workflow name, node layout, rules and field names. Run summaries contain a name, timestamp, trigger, row count and success flag. Neither includes imported CSV rows or output rows. Reconnect or reload the source when restoring a custom workflow.
 
 ## Schedule a workflow in this tab
 
 Click the alarm clock, select **In 10 seconds**, then **Start schedule**. Watch the output and open **Run history** to see the scheduled entry. Choose a local date and time for a later run. Repeat options are 15 minutes, 1 hour and 24 hours. The alarm icon turns green when armed. Open it again to replace or cancel the schedule.
 
-Scheduled runs use the same engine as the API in browser memory, with the current input. Only the summary syncs for signed-in users. Keep the editor tab open. Editing, switching accounts, reloading, closing or replacing the CSV cancels the schedule. A suspended tab may run late. Missed intervals collapse into one run. A workflow error stops repetition. This timer does not run on a server while your device is off.
+In-tab runs use the same engine as the API in browser memory. Connected GitHub inputs fetch a fresh public page at each run. Requests use the browser without credentials and are subject to [GitHub rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api). Reconnect after reloading. A fetch error stops a repeating schedule. Daily cloud only processes the opted-in fixed copy. Only the summary syncs for signed-in users. Keep the editor tab open. Editing, switching accounts, reloading, closing or replacing the CSV cancels the schedule. A suspended tab may run late. Missed intervals collapse into one run. A workflow error stops repetition. This timer does not run on a server while your device is off.
 
 ## Run daily with the browser closed
 
@@ -47,7 +73,7 @@ Open **Search rows** on an input or output tab. Search checks all columns across
 
 ## Move a workflow between devices
 
-Open **Templates → Export workflow** to save a versioned JSON file, including unfinished branches. On another device, use **Templates → Import workflow**. Sample workflows reopen with synthetic data. Reopen your own CSV separately for custom workflows.
+Open **Templates → Export workflow** to save a versioned JSON file, including unfinished branches. On another device, use **Templates → Import workflow**. Sample workflows reopen with synthetic data. Reopen your CSV or JSON separately, or reconnect the public GitHub source.
 
 The file includes field names, rule values, node names and positions. Review those before sharing. It excludes imported rows, results and history. Invalid imports leave the draft intact. Undo can reverse a successful import during the current session.
 
@@ -62,7 +88,7 @@ The file includes field names, rule values, node names and positions. Review tho
 
 | Node | Behavior |
 | --- | --- |
-| CSV input | Exactly one per workflow. UTF-8, up to 300 KB, 2,000 data rows, 40 unique named columns. |
+| CSV input | UTF-8, up to 300 KB, 2,000 data rows, 40 unique named columns. |
 | Condition | Yes and No must both connect. Numeric rules accept plain numbers and rupee amounts. Blank or nonnumeric cells follow No for numeric rules. Text comparisons ignore case and surrounding spaces. |
 | ML split | Learns a High and Low group from a numeric column. In workflow JSON, High uses the yes port and Low uses no. |
 | Find outliers | Uses the distance to the third nearest numeric value to flag isolated rows for review. |
@@ -70,10 +96,24 @@ The file includes field names, rule values, node names and positions. Review tho
 | Deduplicate | Retains the first row for each normalized key. Blank keys are preserved. |
 | Switch | Send exact matches to Case 1 or Case 2. All remaining rows go to Other. Comparisons ignore case and surrounding spaces. |
 | Transform | Set, uppercase or lowercase a column on one path. |
-| Merge | Combine two or more incoming paths in original input order, including empty branches. |
-| CSV output | Collects rows in input order. CSV exports include headers and guard against spreadsheet formula prefixes. |
+| Merge | Combine branches with identical headers in original input order. Sort after Merge to override this order. |
+| CSV output | Collects the resulting rows. CSV exports include headers and guard against spreadsheet formula prefixes. |
+| GitHub commits, GitHub issues, GitHub releases | Select a public repository. Read the first 30 results from the corresponding GitHub endpoint. Issues exclude pull requests from that page. Commits use the first line and a short SHA. |
+| JSON input | Flat array of 1–2,000 objects up to 300 KB. Values become strings. Missing and null fields become blank. |
+| Filter | Keep matches on one path. Conditions support text and rupee amounts. |
+| Validate | Route by required field, email shape, number or ISO date. Email shape does not verify delivery. |
+| Find duplicates | Yes collects repeated nonblank keys. No keeps first occurrences and blanks. |
+| Sort, Limit | Order text or numbers, then choose the first or last N rows. |
+| Fill blanks, Find and replace | Supply defaults or perform a literal replacement. |
+| Mask values | Hide a field, keep four trailing characters or show an email domain. The original still reaches the API on manual runs. |
+| Date bucket | Keep the written year, month or date of an ISO value. |
+| Calculate | Add, subtract, multiply or divide numeric fields using floating point arithmetic. Division by zero stops the run. |
+| Compose text | Insert fields into a new text column without executing code. |
+| Summarize | Group trimmed, case-sensitive keys and calculate count, sum, average, minimum or maximum. |
+| Rename column, Remove column | Change the headers available to later steps. Names must stay distinct. |
+| JSON output, Markdown report | Download records or an escaped Markdown table using the result columns. |
 
-Workflows support up to 100 nodes and 160 connections. Each output port takes one wire. Only Merge accepts multiple incoming wires. Each branch must end at a CSV output. The same engine handles manual, in-tab and daily cloud runs. All ten node types operate on the provided input. The API limits the full JSON request to 768 KiB.
+Workflows have one input and support up to 100 nodes and 160 connections. Each output port takes one wire. Only Merge accepts multiple incoming wires. Every path must reach an output. The same engine handles manual, in-tab and daily cloud runs. Only the browser fetches public GitHub data. The API limits the full JSON request to 768 KiB.
 
 ## Learn a split from your CSV
 
@@ -144,7 +184,7 @@ npm run build
 npm run dev
 ```
 
-For an optional end-to-end check, run `npm run build` and `npm exec vite preview -- --host 127.0.0.1 --port 5173` in one terminal. In a separate Python environment with Playwright and Chromium installed, run `python tests/ui_smoke.py`. The test uses browser contexts with desktop and mobile viewports. Run `python tests/schedule_smoke.py` against the same preview to test timers with browser clock controls. Set `CHROME_BIN` for a custom Chromium executable or `STUDIO_URL` for an existing test deployment.
+For an optional end-to-end check, run `npm run build` and `npm exec vite preview -- --host 127.0.0.1 --port 5173` in one terminal. In a separate Python environment with Playwright and Chromium installed, run `python tests/ui_smoke.py`. Run `python tests/actions_smoke.py` to cover node selection, JSON uploads, report downloads and simulated GitHub refreshes on desktop and mobile. Run `python tests/schedule_smoke.py` against the same preview to test timers with browser clock controls. Set `CHROME_BIN` for a custom Chromium executable or `STUDIO_URL` for an existing test deployment.
 
 For a configured release, run `node checks/workspace.mjs` with the two build variables in the environment. The Vercel build performs this check before compiling. It reads public Auth settings and requests zero rows from each private table as a guest. A misconfigured host, invalid key or an unexpected permission response stops the build. It never signs up a user, sends mail or reads workflow data. A successful check still needs a live account test to establish that a particular user can sign in.
 

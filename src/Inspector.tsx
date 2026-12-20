@@ -1,3 +1,7 @@
+import ActionSettings from './ActionSettings'
+import { formatFor } from './exports'
+import { inputs, outputs } from '../engine/actions.mjs'
+import { isFeed } from './sources'
 import {
   FileUp,
   X,
@@ -21,6 +25,8 @@ import {
 const rowCount = (n: number) => n + (n === 1 ? ' row' : ' rows')
 
 type Props = {
+  columns: string[]
+  connect: () => void
   step: Step
   sheet: Sheet | null
   run: Run | null
@@ -35,6 +41,8 @@ type Props = {
 }
 export default function Inspector({
   step: s,
+  columns,
+  connect,
   sheet,
   run,
   busy,
@@ -87,6 +95,43 @@ export default function Inspector({
               onChange={(e) => update({ name: e.target.value })}
             />
           </label>
+          <ActionSettings step={s} columns={columns} update={update} />
+          {isFeed(s) && (
+            <>
+              <p>
+                Read up to 30 public entries from GitHub. No sign-in or token. Runs in this tab will
+                refresh the data after you connect.
+              </p>
+              <button
+                type="button"
+                className="btn w-full"
+                disabled={!s.config?.repo}
+                onClick={connect}
+              >
+                {sheet?.live ? 'Refresh GitHub data' : 'Load public data'}
+              </button>
+              <p>
+                {sheet?.live
+                  ? sheet.rows.length + ' rows loaded.'
+                  : sheet
+                    ? 'Using sample data.'
+                    : 'Connect to run this workflow.'}
+              </p>
+            </>
+          )}
+          {s.kind === 'jsonInput' && (
+            <>
+              <button className="file-area" onClick={upload}>
+                <FileUp size={22} />
+                <b className="truncate w-full">{sheet?.filename || 'Choose JSON'}</b>
+                {sheet ? 'Replace JSON' : 'Open file'}
+              </button>
+              <p>
+                Upload a JSON array of flat objects, up to 300 KB and 2,000 rows. Fields become
+                text. Use non-sensitive data.
+              </p>
+            </>
+          )}
           {s.kind === 'source' && (
             <>
               <div className="group-title">Source file</div>
@@ -126,7 +171,7 @@ export default function Inspector({
                   <option value="" disabled>
                     Choose column
                   </option>
-                  {sheet?.columns.map((c) => (
+                  {columns.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </select>
@@ -219,21 +264,64 @@ export default function Inspector({
           )}
           {s.kind === 'switch' && (
             <>
-              <label>Case 1 value<input value={s.value ?? ''} maxLength={128} onChange={(e) => update({ value: e.target.value })} /></label>
-              <label>Case 2 value<input value={s.value2 ?? ''} maxLength={128} onChange={(e) => update({ value2: e.target.value })} /></label>
-              <p>Exact matches ignore case and surrounding spaces. Everything else goes to Other.</p>
-              {trace && <p>Case 1: {trace.routed.case1} · Case 2: {trace.routed.case2} · Other: {trace.routed.other}</p>}
+              <label>
+                Case 1 value
+                <input
+                  value={s.value ?? ''}
+                  maxLength={128}
+                  onChange={(e) => update({ value: e.target.value })}
+                />
+              </label>
+              <label>
+                Case 2 value
+                <input
+                  value={s.value2 ?? ''}
+                  maxLength={128}
+                  onChange={(e) => update({ value2: e.target.value })}
+                />
+              </label>
+              <p>
+                Exact matches ignore case and surrounding spaces. Everything else goes to Other.
+              </p>
+              {trace && (
+                <p>
+                  Case 1: {trace.routed.case1} · Case 2: {trace.routed.case2} · Other:{' '}
+                  {trace.routed.other}
+                </p>
+              )}
             </>
           )}
           {s.kind === 'transform' && (
             <>
-              <label>Operation<select value={s.mode} onChange={(e) => update({ mode: e.target.value as Step['mode'] })}>
-                <option value="upper">Uppercase</option><option value="lower">Lowercase</option><option value="set">Set text</option>
-              </select></label>
-              {s.mode === 'set' && <label>Replacement text<input maxLength={128} value={s.value ?? ''} onChange={(e) => update({ value: e.target.value })} /></label>}
+              <label>
+                Operation
+                <select
+                  value={s.mode}
+                  onChange={(e) => update({ mode: e.target.value as Step['mode'] })}
+                >
+                  <option value="upper">Uppercase</option>
+                  <option value="lower">Lowercase</option>
+                  <option value="set">Set text</option>
+                </select>
+              </label>
+              {s.mode === 'set' && (
+                <label>
+                  Replacement text
+                  <input
+                    maxLength={128}
+                    value={s.value ?? ''}
+                    onChange={(e) => update({ value: e.target.value })}
+                  />
+                </label>
+              )}
             </>
           )}
-          {s.kind === 'merge' && <p>Connect at least two branches to the same input. Merge waits for each one and combines their rows in original CSV order.</p>}
+          {s.kind === 'merge' && (
+            <p>
+              Connect at least two branches to the same input. Merge waits for each one and combines
+              their rows in original CSV order.
+            </p>
+          )}
           {s.kind === 'unique' && (
             <p>
               Keep the first row per key, ignoring case and surrounding spaces. Rows with blank keys
@@ -246,27 +334,31 @@ export default function Inspector({
               intact.
             </p>
           )}
-          {s.kind === 'output' && (
+          {outputs.includes(s.kind) && (
             <>
               <div className="group-title">Export</div>
               <p>
                 {result
                   ? rowCount(result.rows.length) + ' ready. Export includes the column headers.'
-                  : 'Run this workflow to collect rows. Export the results as a CSV.'}
+                  : 'Run the workflow to prepare a ' + formatFor(s.kind) + ' download.'}
               </p>
               <button
                 className="btn w-full"
                 disabled={!result || !sheet}
-                onClick={() => sheet && result && download(sheet.columns, result.rows, s.name)}
+                onClick={() =>
+                  sheet &&
+                  result &&
+                  download(result.columns ?? sheet.columns, result.rows, s.name, s.kind)
+                }
               >
                 <Download size={15} />
-                Export CSV
+                Export {formatFor(s.kind)}
               </button>
             </>
           )}
         </fieldset>
       </div>
-      {s.kind !== 'source' && (
+      {!inputs.includes(s.kind) && (
         <div className="inspect-footer">
           <button className="subtle" disabled={busy} onClick={remove}>
             <Trash2 />

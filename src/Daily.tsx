@@ -137,7 +137,8 @@ export default function Daily({ account, graph, sheet }: Props) {
       </div>
       <p>
         Runs on the server even with this tab closed. One fixed copy per account. Edits in the
-        canvas do not change it.
+        canvas do not change it.{' '}
+        {sheet?.live && 'Daily cloud saves the current rows. For fresh GitHub data, use This tab.'}
       </p>
       {message && (
         <div className="dash-feedback" role="status">

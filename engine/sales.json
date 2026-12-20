@@ -1,0 +1,159 @@
+{
+  "columns": [
+    "Order",
+    "City",
+    "Status",
+    "Units",
+    "Price"
+  ],
+  "rows": [
+    [
+      "F01",
+      "Kolhapur",
+      "Paid",
+      "2",
+      "₹450"
+    ],
+    [
+      "F02",
+      "Pune",
+      "Cancelled",
+      "3",
+      "₹550"
+    ],
+    [
+      "F03",
+      "Mumbai",
+      "Paid",
+      "1",
+      "₹1,250"
+    ],
+    [
+      "F04",
+      "Pune",
+      "Paid",
+      "3",
+      "₹300"
+    ],
+    [
+      "F05",
+      "Kolhapur",
+      "Paid",
+      "1",
+      "₹350"
+    ],
+    [
+      "F06",
+      "Mumbai",
+      "Paid",
+      "2",
+      "₹500"
+    ],
+    [
+      "F07",
+      "Pune",
+      "Paid",
+      "2",
+      "₹850"
+    ],
+    [
+      "F08",
+      "Mumbai",
+      "Pending",
+      "5",
+      "₹999"
+    ]
+  ],
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "jsonInput",
+      "name": "Orders",
+      "x": 0,
+      "y": 110
+    },
+    {
+      "id": "rule",
+      "kind": "filter",
+      "name": "Only paid orders",
+      "x": 303,
+      "y": 110,
+      "config": {
+        "column": "Status",
+        "match": "equals",
+        "query": "Paid"
+      }
+    },
+    {
+      "id": "total",
+      "kind": "calculate",
+      "name": "Line total",
+      "x": 606,
+      "y": 110,
+      "config": {
+        "column": "Units",
+        "operation": "multiply",
+        "second": "Price",
+        "name": "Amount"
+      }
+    },
+    {
+      "id": "cities",
+      "kind": "summarize",
+      "name": "Sales by city",
+      "x": 909,
+      "y": 110,
+      "config": {
+        "column": "City",
+        "metric": "sum",
+        "measure": "Amount",
+        "name": "Revenue"
+      }
+    },
+    {
+      "id": "best",
+      "kind": "sort",
+      "name": "Highest first",
+      "x": 1212,
+      "y": 110,
+      "config": {
+        "column": "Revenue",
+        "order": "largest first"
+      }
+    },
+    {
+      "id": "report",
+      "kind": "markdown",
+      "name": "City sales",
+      "x": 1515,
+      "y": 110
+    }
+  ],
+  "links": [
+    {
+      "from": "input",
+      "to": "rule",
+      "port": "out"
+    },
+    {
+      "from": "rule",
+      "to": "total",
+      "port": "out"
+    },
+    {
+      "from": "total",
+      "to": "cities",
+      "port": "out"
+    },
+    {
+      "from": "cities",
+      "to": "best",
+      "port": "out"
+    },
+    {
+      "from": "best",
+      "to": "report",
+      "port": "out"
+    }
+  ]
+}

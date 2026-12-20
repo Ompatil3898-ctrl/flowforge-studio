@@ -1128,3 +1128,56 @@ tr:hover td {
 }
 .preview-bar .ico[aria-pressed="true"] {color: var(--violet); background: #30274c}
 .preview:has(.row-search) {min-height: min(45dvh, 245px)}
+
+/* Keep search visible while browsing a long list of actions. */
+.palette {
+  width: min(321px, calc(100vw - 48px));
+  padding-top: 0;
+  overscroll-behavior: contain;
+}
+.node-finder {
+  position: sticky;
+  top: 0;
+  display: flex;
+  gap: 6px;
+  background: #1b1c26;
+  padding: 10px 4px;
+  z-index: 2;
+}
+.node-finder input, .node-finder select {
+  min-width: 0;
+  padding: 9px 7px;
+  background: #12131c;
+  color: #eeedf8;
+  border: 1px solid #41425a;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.node-finder input {flex: 1}
+.node-finder select {width: 96px}
+.palette > .eyebrow {font-size: 10px;letter-spacing: .05em}
+.palette p {color: #bbb7d1; padding: 12px}
+.palette button[draggable="false"] {cursor: pointer}
+.palette button:focus-visible, .tokens button:focus-visible {outline: 2px solid #ac9bfa}
+.tokens {display: flex;flex-wrap: wrap;gap: 6px}
+.tokens button {
+  color: #d8ccff;
+  background: #302746;
+  border: 1px solid #574878;
+  border-radius: 6px;
+  padding: 5px 9px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font: 12px var(--mono);
+}
+@media(max-width:620px){
+  .node-finder input { font-size:16px }
+  .node-finder select {width:85px}
+}
+.edge-actions { display: flex; gap: 5px; z-index: 8 }
+.edge-actions .btn:last-child {color: #ffaca4}
+.api-note {margin:10px 0 14px; color:#c7bfff;font-size:13px}
+.api-note summary {cursor:pointer}
+@media(max-width:740px){
+ .edge-actions {top:62px}
+}

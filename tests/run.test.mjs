@@ -134,7 +134,12 @@ test('rupee thresholds accept both grouping styles and preserve original cells',
 test('invalid grouping never passes a less-than comparison', () => {
   const data = structuredClone(input)
   Object.assign(data.nodes[1], { op: 'lt', value: 'inr 1,00,000' })
-  data.rows = [['A', '-₹2,500'], ['B', '1,50'], ['C', '100000'], ['D', '₹1,000.99']]
+  data.rows = [
+    ['A', '-₹2,500'],
+    ['B', '1,50'],
+    ['C', '100000'],
+    ['D', '₹1,000.99'],
+  ]
   assert.deepEqual(execute(data).results[0].rows, [data.rows[0], data.rows[3]])
 })
 
@@ -149,7 +154,12 @@ test('reject malformed threshold at the rule step', () => {
 test('the API returns learned bands and flags a bad ML feature at the correct step', async () => {
   const data = structuredClone(input)
   data.nodes[1] = { id: 'rule', name: 'Group', kind: 'cluster', field: 'Stipend' }
-  data.rows = [['A', '₹12,000'], ['B', '9000'], ['C', '27,000'], ['D', '32000']]
+  data.rows = [
+    ['A', '₹12,000'],
+    ['B', '9000'],
+    ['C', '27,000'],
+    ['D', '32000'],
+  ]
   const ok = await post(JSON.stringify(data))
   assert.equal(ok.status, 200)
   const { trace, results } = await ok.json()
@@ -175,11 +185,11 @@ test('public example executes the same ML workflow as the editor and is replayab
 })
 
 test('outlier example round-trips through the real HTTP handler', async () => {
-  const res=await fetch(url+'?example=outliers')
-  assert.equal(res.status,200)
-  const {request,response}=await res.json()
-  assert.deepEqual(response.results[0].rows,[['CR-103','Tarabai Park','₹4,500']])
-  assert.deepEqual(await (await post(JSON.stringify(request))).json(),response)
+  const res = await fetch(url + '?example=outliers')
+  assert.equal(res.status, 200)
+  const { request, response } = await res.json()
+  assert.deepEqual(response.results[0].rows, [['CR-103', 'Tarabai Park', '₹4,500']])
+  assert.deepEqual(await (await post(JSON.stringify(request))).json(), response)
 })
 
 test('dispatch example assigns all three queues in source order and can be replayed', async () => {
@@ -189,11 +199,35 @@ test('dispatch example assigns all three queues in source order and can be repla
   const { trace, results } = response
   assert.deepEqual(trace[1].routed, { case1: 3, case2: 3, other: 2 })
   assert.equal(results.length, 1)
-  assert.deepEqual(results[0].rows.map((row) => row[0]), request.rows.map((row) => row[0]))
-  assert.deepEqual(results[0].rows.map((row) => row[3]), [
-    'Payments', 'Access', 'General', 'Payments', 'Access', 'General', 'Payments', 'Access',
-  ])
+  assert.deepEqual(
+    results[0].rows.map((row) => row[0]),
+    request.rows.map((row) => row[0]),
+  )
+  assert.deepEqual(
+    results[0].rows.map((row) => row[3]),
+    ['Payments', 'Access', 'General', 'Payments', 'Access', 'General', 'Payments', 'Access'],
+  )
   assert.ok(request.rows.every((row) => row[3] === ''))
   assert.deepEqual(await (await post(JSON.stringify(request))).json(), response)
   assert.equal((await fetch(url + '?example=constructor')).status, 405)
+})
+
+test('external apps can submit an exported graph and flat JSON records without credentials', async () => {
+  const { template, encodeWorkflow } = await import('../src/model.ts')
+  const workflow = JSON.parse(encodeWorkflow(template(6)))
+  const records = [
+    { City: 'Pune', Status: 'Paid', Units: 3, Price: '₹450' },
+    { City: 'Delhi', Status: 'Cancelled', Units: 2, Price: '₹999' },
+  ]
+  const res = await post(JSON.stringify({ workflow, records }))
+  assert.equal(res.status, 200)
+  assert.deepEqual((await res.json()).results, [
+    { id: 'report', records: [{ City: 'Pune', Revenue: '1350' }] },
+  ])
+  for (const data of [
+    { workflow, records: [{ a: ['nested'] }] },
+    { workflow: {}, records },
+  ]) {
+    assert.equal((await post(JSON.stringify(data))).status, 422)
+  }
 })

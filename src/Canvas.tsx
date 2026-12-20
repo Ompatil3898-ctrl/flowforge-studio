@@ -1,3 +1,5 @@
+import { inputs, outputs } from '../engine/actions.mjs'
+import { categories, controls, initialConfig, columnsBefore } from './catalog'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   ReactFlow,
@@ -74,7 +76,7 @@ function Block({ data }: NodeProps<BlockNode>) {
   const spec = specs[s.kind]
   const Icon = spec.icon
   const tone = s.kind === 'output' && s.variant === 'no' ? 'peach' : spec.tone
-  const detail = {
+  const details: Partial<Record<Kind, string>> = {
     source: filename,
     split: [s.field || 'Select field', ops[s.op ?? 'eq'][1], s.op === 'filled' ? '' : s.value].join(
       ' ',
@@ -87,7 +89,12 @@ function Block({ data }: NodeProps<BlockNode>) {
     transform: s.field || 'Select column',
     merge: 'Combine incoming rows',
     output: 'Export as CSV',
-  }[s.kind]
+  }
+  const detail =
+    details[s.kind] ??
+    (inputs.includes(s.kind)
+      ? s.config?.repo || filename
+      : s.config?.name || s.config?.column || spec.hint)
   const ports = outputPorts(s.kind)
   return (
     <div
@@ -95,7 +102,7 @@ function Block({ data }: NodeProps<BlockNode>) {
         'block-card tone-' + tone + (active ? ' active' : '') + (invalid ? ' invalid' : '')
       }
     >
-      {s.kind !== 'source' && (
+      {!inputs.includes(s.kind) && (
         <Handle type="target" position={portrait ? Position.Top : Position.Left} id="in" />
       )}
       <div className="block-title">
@@ -142,21 +149,21 @@ function Block({ data }: NodeProps<BlockNode>) {
                     ? ['1', '2', 'Other'][i]
                     : ['Case 1', 'Case 2', 'Other'][i]
                   : s.kind === 'outlier'
-                  ? port === 'yes'
-                    ? 'Flag'
-                    : 'Rest'
-                  : s.kind === 'cluster'
                     ? port === 'yes'
-                      ? 'High'
-                      : 'Low'
-                    : port === 'yes'
-                      ? 'Yes'
-                      : 'No'}
+                      ? 'Flag'
+                      : 'Rest'
+                    : s.kind === 'cluster'
+                      ? port === 'yes'
+                        ? 'High'
+                        : 'Low'
+                      : port === 'yes'
+                        ? 'Yes'
+                        : 'No'}
                 {trace ? ' · ' + trace.routed[port] : ''}
               </small>
             </div>
           ))
-        : s.kind !== 'output' && <Handle type="source" position={outgoing} id="out" />}
+        : !outputs.includes(s.kind) && <Handle type="source" position={outgoing} id="out" />}
     </div>
   )
 }
@@ -187,8 +194,11 @@ function asBlock(s: Step, p: Props, portrait: boolean): BlockNode {
       busy: p.busy,
       active: s.id === p.selected,
       invalid: p.invalid === s.id,
-      count:
-        s.kind === 'source' ? p.sheet?.rows.length : s.kind === 'output' ? trace?.count : undefined,
+      count: inputs.includes(s.kind)
+        ? p.sheet?.rows.length
+        : outputs.includes(s.kind)
+          ? trace?.count
+          : undefined,
       trace,
       portrait,
     },
@@ -201,7 +211,27 @@ export default function Canvas(props: Props) {
   const { zoom } = useViewport()
   const wrap = useRef<HTMLDivElement>(null)
   const [adding, setAdding] = useState(false)
+  const [search, setSearch] = useState('')
+  const [group, setGroup] = useState('All')
   const [line, setLine] = useState('')
+  const wire = line === '' ? undefined : graph.links[Number(line)]
+  const filtered = palette.filter((k) => {
+    if (
+      wire &&
+      (inputs.includes(k) || outputs.includes(k) || k === 'merge' || outputPorts(k).length !== 1)
+    )
+      return false
+    const category = Object.entries(categories).find(([, kinds]) =>
+      (kinds as readonly string[]).includes(k),
+    )?.[0]
+    const spec = specs[k]
+    return (
+      (group === 'All' || group === category) &&
+      (spec.label + ' ' + spec.hint + ' ' + category)
+        .toLowerCase()
+        .includes(search.trim().toLowerCase())
+    )
+  })
   const portrait = useSyncExternalStore(onLayoutChange, () => mobileMode.matches)
   const [nodes, setNodes] = useState<BlockNode[]>(() =>
     graph.steps.map((s) => asBlock(s, props, portrait)),
@@ -281,15 +311,41 @@ export default function Canvas(props: Props) {
     const link: Link = { from: c.source, port: c.sourceHandle || 'out', to: c.target }
     if (graph.links.length >= limits.links) return error('Connection limit reached.')
     const merge = graph.steps.find((s) => s.id === link.to)?.kind === 'merge'
-    if (graph.links.some((l) => (!merge && l.to === link.to) || (l.from === link.from && l.port === link.port)))
+    if (
+      graph.links.some(
+        (l) => (!merge && l.to === link.to) || (l.from === link.from && l.port === link.port),
+      )
+    )
       return error('Port in use. Select the existing wire to disconnect it first.')
-    if (createsCycle(graph.links, link.from, link.to)) return error('That wire would create a loop.')
+    if (createsCycle(graph.links, link.from, link.to))
+      return error('That wire would create a loop.')
     edit({ ...graph, links: [...graph.links, link] })
   }
   function add(kind: Kind, point?: { x: number; y: number }) {
     if (busy || !palette.includes(kind)) return
     setAdding(false)
-    if (graph.steps.length >= limits.nodes) return error(`A workflow can have up to ${limits.nodes} steps.`)
+    if (inputs.includes(kind)) {
+      const original = graph.steps.find((s) => s.id === 'input')!
+      if (original.kind !== kind) {
+        const next: Step = {
+          id: 'input',
+          kind,
+          name: specs[kind].label,
+          x: original.x,
+          y: original.y,
+        }
+        if (controls(kind).length) next.config = initialConfig(kind, [])
+        edit({
+          ...graph,
+          custom: true,
+          steps: graph.steps.map((s) => (s.id === 'input' ? next : s)),
+        })
+      }
+      select('input')
+      return
+    }
+    if (graph.steps.length >= limits.nodes)
+      return error(`A workflow can have up to ${limits.nodes} steps.`)
     const rect = wrap.current!.getBoundingClientRect()
     const pos = screenToFlowPosition(
       point ?? { x: rect.left + rect.width * 0.43, y: rect.top + rect.height * 0.28 },
@@ -313,11 +369,28 @@ export default function Canvas(props: Props) {
       name: specs[kind].label,
       ...savedPosition(pos, portrait),
     }
-    if (usesField(kind)) step.field = props.sheet?.columns[0] || ''
+    const base = props.sheet?.columns ?? []
+    const columns = wire ? columnsBefore(graph, wire.to, base) : base
+    if (controls(kind).length) step.config = initialConfig(kind, columns)
+    if (usesField(kind)) step.field = columns[0] || ''
     if (kind === 'switch') Object.assign(step, { value: '', value2: '' })
     if (kind === 'transform') Object.assign(step, { mode: 'upper', value: '' })
     if (kind === 'split') Object.assign(step, { op: 'filled', value: '' })
-    edit({ ...graph, steps: [...graph.steps, step] })
+    if (wire) {
+      if (graph.links.length >= limits.links) return error('Connection limit reached.')
+      if (!filtered.includes(kind)) return
+      const from = graph.steps.find((n) => n.id === wire.from)!
+      const to = graph.steps.find((n) => n.id === wire.to)!
+      step.x = from.x + 310
+      step.y = (from.y + to.y) / 2
+      const steps = graph.steps.map((n) => (n.x > from.x ? { ...n, x: n.x + 310 } : n))
+      const links = graph.links.filter((l) => l !== wire)
+      edit({
+        ...graph,
+        steps: [...steps, step],
+        links: [...links, { ...wire, to: step.id }, { from: step.id, port: 'out', to: wire.to }],
+      })
+    } else edit({ ...graph, steps: [...graph.steps, step] })
     select(step.id)
     if (!point) window.setTimeout(() => void fitView({ ...options, duration: 240 }), 80)
   }
@@ -394,6 +467,8 @@ export default function Canvas(props: Props) {
           aria-expanded={adding}
           disabled={busy}
           onClick={() => {
+            setSearch('')
+            setGroup('All')
             setAdding(!adding)
             setLine('')
           }}
@@ -402,14 +477,35 @@ export default function Canvas(props: Props) {
         </button>
         {adding && (
           <div className="palette">
-            <span className="eyebrow">Click or drag to canvas</span>
-            {palette.map((k) => {
+            <div className="node-finder">
+              <input
+                type="search"
+                aria-label="Search nodes"
+                placeholder={'Search ' + palette.length + ' nodes'}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select
+                aria-label="Node category"
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+              >
+                {['All', ...Object.keys(categories)].map((label) => (
+                  <option key={label}>{label}</option>
+                ))}
+              </select>
+            </div>
+            <span className="eyebrow">
+              {filtered.length} nodes · {wire ? 'Insert into connection' : 'Inputs replace source'}
+            </span>
+            {!filtered.length && <p>No matching nodes</p>}
+            {filtered.map((k) => {
               const { label, icon: Icon, tone, hint } = specs[k]
               return (
                 <button
                   key={k}
                   className={'tone-' + tone}
-                  draggable
+                  draggable={!inputs.includes(k)}
                   onDragStart={(e) => e.dataTransfer.setData('application/flowforge', k)}
                   onClick={() => add(k)}
                 >
@@ -426,17 +522,31 @@ export default function Canvas(props: Props) {
           </div>
         )}
       </div>
-      {line !== '' && (
-        <button
-          className="btn cut"
-          disabled={busy}
-          onClick={() =>
-            edit({ ...graph, links: graph.links.filter((_, i) => String(i) !== line) })
-          }
-        >
-          <Cable size={15} />
-          Disconnect
-        </button>
+      {wire && !adding && (
+        <div className="cut edge-actions">
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              setGroup('All')
+              setSearch('')
+              setAdding(true)
+            }}
+          >
+            <Plus size={15} />
+            Insert
+          </button>
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() =>
+              edit({ ...graph, links: graph.links.filter((_, i) => String(i) !== line) })
+            }
+          >
+            <Cable size={15} />
+            Disconnect
+          </button>
+        </div>
       )}
       <div className="view-tools">
         <button className="ico" title="Zoom out" onClick={() => void zoomOut()}>

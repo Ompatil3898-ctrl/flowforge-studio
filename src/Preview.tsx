@@ -1,3 +1,5 @@
+import { formatFor } from './exports'
+import { isFeed } from './sources'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ChevronDown,
@@ -45,6 +47,11 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
   }, [sheet, run, tab])
   const title = (id: string) => graph.steps.find((n) => n.id === id)?.name || 'Output'
   const current = run?.results.find((r) => r.id === tab)
+  const input = graph.steps.find((n) => n.id === 'input')!
+  const kind = graph.steps.find((n) => n.id === current?.id)?.kind
+  const format = formatFor(kind || 'output')
+  const fileType = input.kind === 'jsonInput' ? 'JSON' : 'CSV'
+  const columns = current?.columns ?? sheet?.columns ?? []
   const rows = current?.rows ?? sheet?.rows ?? []
   const log = tab === 'trace' && run
   const matches = useMemo(() => searchRows(rows, query ?? ''), [rows, query])
@@ -94,24 +101,30 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
           {current && sheet ? (
             <button
               className="subtle"
-              title={filtering ? 'Download matching rows' : 'Download CSV'}
+              title={filtering ? 'Download matching rows' : 'Download ' + format}
               disabled={!matches.length && filtering}
               onClick={() =>
                 download(
-                  sheet.columns,
+                  columns,
                   matches.map((m) => m.cells),
                   title(current.id) + (filtering ? '-matches' : ''),
+                  kind,
                 )
               }
             >
               <Download />
-              <span>{filtering ? 'Export matches' : 'Export CSV'}</span>
+              <span>{filtering ? 'Export matches' : 'Export ' + format}</span>
             </button>
           ) : (
             !log && (
-              <button className="subtle" disabled={busy} title="Upload CSV" onClick={upload}>
+              <button
+                className="subtle"
+                disabled={busy}
+                title={isFeed(input) ? 'GitHub source' : 'Upload ' + fileType}
+                onClick={upload}
+              >
                 <Upload />
-                <span>Upload CSV</span>
+                <span>{isFeed(input) ? 'GitHub source' : 'Upload ' + fileType}</span>
               </button>
             )
           )}
@@ -193,14 +206,16 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
           ) : !sheet ? (
             <button className="empty" disabled={busy} onClick={upload}>
               <FolderOpen size={17} />
-              Reopen your CSV to continue
+              {isFeed(input)
+                ? 'Select GitHub source to load data'
+                : 'Reopen your ' + fileType + ' to continue'}
             </button>
           ) : (
             <table>
               <thead>
                 <tr>
                   <th>#</th>
-                  {sheet.columns.map((c) => (
+                  {columns.map((c) => (
                     <th key={c}>{c}</th>
                   ))}
                 </tr>
@@ -218,7 +233,7 @@ export default function Preview({ graph, sheet, run, tab, change, upload, busy }
                 ))}
                 {!matches.length && (
                   <tr>
-                    <td colSpan={sheet.columns.length + 1}>
+                    <td colSpan={columns.length + 1}>
                       {filtering ? 'No matching rows.' : 'No rows reached this output.'}
                     </td>
                   </tr>

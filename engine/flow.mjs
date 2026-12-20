@@ -1,3 +1,7 @@
+import fields from './fields.json' with { type: 'json' }
+import { inputs, outputs, ports, processStep } from './actions.mjs'
+import { InputError, matches, parseAmount } from './values.mjs'
+export { InputError }
 import limits from './limits.json' with { type: 'json' }
 import { flagOutliers } from './outliers.mjs'
 import { fitTwoGroups } from './cluster.mjs'
@@ -5,50 +9,29 @@ import { fitTwoGroups } from './cluster.mjs'
 // The server receives row arrays, not executable rules. A row follows a single
 // path, so even a complex split never multiplies the number of output rows.
 const operators = new Set(['gte', 'lt', 'eq', 'contains', 'filled'])
-const kinds = new Set(['source', 'split', 'cluster', 'outlier', 'trim', 'unique', 'output', 'switch', 'merge', 'transform'])
+const kinds = new Set([
+  ...Object.keys(fields),
+  'source',
+  'split',
+  'cluster',
+  'outlier',
+  'trim',
+  'unique',
+  'output',
+  'switch',
+  'merge',
+  'transform',
+])
 const text = (s, length) => typeof s === 'string' && s.length <= length
 const validId = (id) => text(id, 48) && /^[a-zA-Z][\w-]*$/.test(id)
-const ports = (kind) =>
-  kind === 'switch' ? ['case1', 'case2', 'other'] : kind === 'split' || kind === 'cluster' || kind === 'outlier' ? ['yes', 'no'] : kind === 'output' ? [] : ['out']
-// Validate grouping before stripping separators. A malformed 1,50 must not become 150.
-const amount = /^([+-]?)\s*(?:₹|INR)?\s*(\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(\.\d+)?$/i
-function parseAmount(value) {
-  const raw = value.trim()
-  if (!raw) return NaN
-  if (!/[,₹]|inr/i.test(raw)) return Number(raw)
-  const match = amount.exec(raw)
-  if (!match) return NaN
-  const [, sign, digits, fraction = ''] = match
-  return Number(sign + digits.replaceAll(',', '') + fraction)
-}
-
-export class InputError extends Error {
-  constructor(message, nodeId) {
-    super(message)
-    this.nodeId = nodeId
-  }
-}
-
-function matches(cell, op, value) {
-  const actual = cell.trim().toLowerCase()
-  const expected = value.trim().toLowerCase()
-  if (op === 'filled') return actual !== ''
-  if (op === 'eq') return actual === expected
-  if (op === 'contains') return actual.includes(expected)
-  const number = parseAmount(actual)
-  if (!Number.isFinite(number)) return false
-  const threshold = parseAmount(expected)
-  return op === 'gte' ? number >= threshold : number < threshold
-}
-
 export function execute(payload) {
-  const { columns, rows, nodes, links } = payload ?? {}
+  const { columns: initial, rows, nodes, links } = payload ?? {}
   if (
-    !Array.isArray(columns) ||
-    !columns.length ||
-    columns.length > 40 ||
-    columns.some((c) => !text(c, 80) || !c.trim()) ||
-    new Set(columns).size !== columns.length
+    !Array.isArray(initial) ||
+    !initial.length ||
+    initial.length > 40 ||
+    initial.some((c) => !text(c, 80) || !c.trim()) ||
+    new Set(initial).size !== initial.length
   )
     throw new InputError('Use 1–40 distinct, named columns.')
   if (
@@ -56,7 +39,7 @@ export function execute(payload) {
     !rows.length ||
     rows.length > 2000 ||
     rows.some(
-      (r) => !Array.isArray(r) || r.length !== columns.length || r.some((c) => !text(c, 4096)),
+      (r) => !Array.isArray(r) || r.length !== initial.length || r.some((c) => !text(c, 4096)),
     )
   )
     throw new InputError(
@@ -80,16 +63,20 @@ export function execute(payload) {
       !n.name.trim()
     )
       throw new InputError('Check step IDs, names and types.')
-    if (['split', 'cluster', 'outlier', 'unique', 'switch', 'transform'].includes(n.kind) && !columns.includes(n.field))
-      throw new InputError('Select a column from this input.', n.id)
     if (n.kind === 'split') {
       if (!operators.has(n.op) || !text(n.value, 128) || (n.op !== 'filled' && !n.value.trim()))
         throw new InputError('Set a comparison and value.', n.id)
       if (['gte', 'lt'].includes(n.op) && !Number.isFinite(parseAmount(n.value)))
         throw new InputError('Enter a number such as 15000 or ₹15,000.', n.id)
     }
-    if (n.kind === 'switch' && (!text(n.value, 128) || !text(n.value2, 128) ||
-      !n.value.trim() || !n.value2.trim() || matches(n.value, 'eq', n.value2)))
+    if (
+      n.kind === 'switch' &&
+      (!text(n.value, 128) ||
+        !text(n.value2, 128) ||
+        !n.value.trim() ||
+        !n.value2.trim() ||
+        matches(n.value, 'eq', n.value2))
+    )
       throw new InputError('Enter two different switch values.', n.id)
     if (n.kind === 'transform' && !['upper', 'lower', 'set'].includes(n.mode))
       throw new InputError('Choose a transform operation.', n.id)
@@ -97,8 +84,8 @@ export function execute(payload) {
       throw new InputError('Enter replacement text up to 128 characters.', n.id)
     byId.set(n.id, n)
   }
-  const sources = nodes.filter((n) => n.kind === 'source')
-  if (sources.length !== 1) throw new InputError('Use exactly one CSV source.')
+  const sources = nodes.filter((n) => inputs.includes(n.kind))
+  if (sources.length !== 1) throw new InputError('Use exactly one input source.')
   const next = new Map(),
     incoming = new Map()
   for (const l of links) {
@@ -108,7 +95,7 @@ export function execute(payload) {
       !byId.has(l.to) ||
       !ports(byId.get(l.from).kind).includes(l.port) ||
       l.from === l.to ||
-      byId.get(l.to).kind === 'source'
+      inputs.includes(byId.get(l.to).kind)
     )
       throw new InputError('Check the workflow connections.')
     const slot = l.from + ':' + l.port
@@ -119,7 +106,8 @@ export function execute(payload) {
     incoming.set(l.to, parents)
     next.set(slot, l.to)
   }
-  const seen = new Set(), stack = new Set()
+  const seen = new Set(),
+    stack = new Set()
   function validate(n) {
     if (stack.has(n.id)) throw new InputError('Remove the loop.', n.id)
     if (seen.has(n.id)) return
@@ -137,28 +125,49 @@ export function execute(payload) {
   }
   validate(sources[0])
   if (seen.size !== nodes.length)
-    throw new InputError('Connect this step to the source or remove it.', nodes.find((n) => !seen.has(n.id)).id)
-  const indexByRow = new Map(rows.map((row, i) => [row, i]))
+    throw new InputError(
+      'Connect this step to the source or remove it.',
+      nodes.find((n) => !seen.has(n.id)).id,
+    )
+  const indexByRow = new WeakMap(rows.map((row, i) => [row, i]))
   const received = new Map()
   const trace = [],
     results = [],
     visited = new Set()
-  function visit(n, batch, slot) {
+  function visit(n, batch, slot, columns) {
     if (n.kind === 'merge') {
       const held = received.get(n.id) ?? new Map()
-      held.set(slot, batch)
+      for (const branch of held.values()) {
+        if (
+          branch.columns.length !== columns.length ||
+          branch.columns.some((x, i) => x !== columns[i])
+        )
+          throw new InputError('Merge needs identical columns in the same order.', n.id)
+      }
+      held.set(slot, { batch, columns })
       received.set(n.id, held)
       if (held.size !== incoming.get(n.id).length) return
-      batch = incoming.get(n.id).flatMap((key) => held.get(key))
+      batch = incoming
+        .get(n.id)
+        .flatMap((key) => held.get(key).batch)
         .sort((a, b) => indexByRow.get(a) - indexByRow.get(b))
       received.delete(n.id)
     }
     if (visited.has(n.id)) throw new InputError('Remove the loop.', n.id)
     visited.add(n.id)
+    if (
+      ['split', 'cluster', 'outlier', 'unique', 'switch', 'transform'].includes(n.kind) &&
+      !columns.includes(n.field)
+    )
+      throw new InputError('Select a column from this input.', n.id)
     const index = columns.indexOf(n.field)
-    const groups = { out: batch, yes: [], no: [] }
+    let groups = { out: batch, yes: [], no: [] }
     let bands
-    if (n.kind === 'cluster' || n.kind === 'outlier') {
+    if (Object.hasOwn(fields, n.kind) && !inputs.includes(n.kind) && !outputs.includes(n.kind)) {
+      const action = processStep(n, columns, batch, indexByRow)
+      columns = action.columns
+      groups = action.groups
+    } else if (n.kind === 'cluster' || n.kind === 'outlier') {
       if (batch.length) {
         const values = batch.map((row) => parseAmount(row[index]))
         const invalid = values.filter((value) => !Number.isFinite(value)).length
@@ -171,15 +180,19 @@ export function execute(payload) {
               '. Choose a numeric column or clean the input.',
             n.id,
           )
-        if(n.kind==='outlier'){
+        if (n.kind === 'outlier') {
           const flags = flagOutliers(values)
-          if(!flags) throw new InputError('Outlier detection needs 6 or more numeric rows with finite distances.',n.id)
-          batch.forEach((row,i)=>groups[flags[i]?'yes':'no'].push(row))
+          if (!flags)
+            throw new InputError(
+              'Outlier detection needs 6 or more numeric rows with finite distances.',
+              n.id,
+            )
+          batch.forEach((row, i) => groups[flags[i] ? 'yes' : 'no'].push(row))
         } else {
-        bands = fitTwoGroups(values)
-        if (!bands) throw new InputError('Clustering needs at least two distinct numbers.', n.id)
-        const { highMin } = bands
-        batch.forEach((row, i) => groups[values[i] >= highMin ? 'yes' : 'no'].push(row))
+          bands = fitTwoGroups(values)
+          if (!bands) throw new InputError('Clustering needs at least two distinct numbers.', n.id)
+          const { highMin } = bands
+          batch.forEach((row, i) => groups[values[i] >= highMin ? 'yes' : 'no'].push(row))
         }
       }
     } else if (n.kind === 'split') {
@@ -187,7 +200,11 @@ export function execute(payload) {
     } else if (n.kind === 'switch') {
       Object.assign(groups, { case1: [], case2: [], other: [] })
       for (const row of batch) {
-        const port = matches(row[index], 'eq', n.value) ? 'case1' : matches(row[index], 'eq', n.value2) ? 'case2' : 'other'
+        const port = matches(row[index], 'eq', n.value)
+          ? 'case1'
+          : matches(row[index], 'eq', n.value2)
+            ? 'case2'
+            : 'other'
         groups[port].push(row)
       }
     } else if (n.kind === 'trim' || n.kind === 'transform') {
@@ -195,8 +212,14 @@ export function execute(payload) {
         const updated = n.kind === 'trim' ? row.map((c) => c.trim()) : [...row]
         if (n.kind === 'transform') {
           const cell = row[index]
-          updated[index] = n.mode === 'upper' ? cell.toUpperCase() : n.mode === 'lower' ? cell.toLowerCase() : n.value
-          if (updated[index].length > 4096) throw new InputError('Transformed value exceeds 4,096 characters.', n.id)
+          updated[index] =
+            n.mode === 'upper'
+              ? cell.toUpperCase()
+              : n.mode === 'lower'
+                ? cell.toLowerCase()
+                : n.value
+          if (updated[index].length > 4096)
+            throw new InputError('Transformed value exceeds 4,096 characters.', n.id)
         }
         indexByRow.set(updated, indexByRow.get(row))
         return updated
@@ -210,22 +233,25 @@ export function execute(payload) {
         seen.add(key)
         return true
       })
-    } else if (n.kind === 'output') results.push({ id: n.id, rows: batch })
+    } else if (outputs.includes(n.kind)) {
+      const changed = initial.length !== columns.length || columns.some((c, i) => c !== initial[i])
+      results.push({ id: n.id, rows: batch, ...(changed ? { columns } : {}) })
+    }
     trace.push({
       id: n.id,
       count: batch.length,
       ...(bands ? { bands } : {}),
-      ...(n.kind==='outlier' ? {neighbors:3} : {}),
+      ...(n.kind === 'outlier' ? { neighbors: 3 } : {}),
       routed: Object.fromEntries(ports(n.kind).map((p) => [p, groups[p].length])),
     })
     for (const port of ports(n.kind)) {
       const target = next.get(n.id + ':' + port)
       if (!target)
         throw new InputError('Connect the ' + port.toUpperCase() + ' port to another step.', n.id)
-      visit(byId.get(target), groups[port], n.id + ':' + port)
+      visit(byId.get(target), groups[port], n.id + ':' + port, columns)
     }
   }
-  visit(sources[0], rows)
+  visit(sources[0], rows, null, initial)
   if (visited.size !== nodes.length)
     throw new InputError(
       'Connect this step to the source or remove it.',

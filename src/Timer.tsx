@@ -135,10 +135,14 @@ export default function Timer({ graph, sheet, account, active, save, close }: Pr
               </select>
             </label>
             <p>
-              Keep this tab open. Each run uses the current rows in memory. Editing the workflow,
-              changing the CSV, reloading or closing cancels the timer. A sleeping tab can run late.
+              Keep this tab open.{' '}
+              {sheet?.live
+                ? 'Each run fetches fresh GitHub data.'
+                : 'Each run uses the current rows in memory.'}{' '}
+              Editing the workflow, changing the CSV, reloading or closing cancels the timer. A
+              sleeping tab can run late.
             </p>
-            {!rows && <p role="alert">Choose a CSV file before scheduling.</p>}
+            {!rows && <p role="alert">Load input data before scheduling.</p>}
             {error && (
               <div className="dash-alert" role="alert">
                 {error}

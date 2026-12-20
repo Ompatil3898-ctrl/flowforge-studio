@@ -6,5 +6,6 @@ export function execute(
   },
 ): Run
 export class InputError extends Error {
+  constructor(message:string,nodeId?:string)
   nodeId?: string
 }

@@ -1,0 +1,22 @@
+{
+  "githubCommits": ["repo"],
+  "githubIssues": ["repo"],
+  "githubReleases": ["repo"],
+  "jsonInput": [],
+  "filter": ["column", "match", "query"],
+  "validate": ["column", "check"],
+  "duplicates": ["column"],
+  "sort": ["column", "order"],
+  "limit": ["take", "count"],
+  "fill": ["column", "fallback"],
+  "replace": ["column", "find", "replacement"],
+  "mask": ["column", "visibility"],
+  "date": ["column", "period"],
+  "calculate": ["column", "operation", "second", "name"],
+  "compose": ["pattern", "name"],
+  "summarize": ["column", "metric", "measure", "name"],
+  "rename": ["column", "name"],
+  "drop": ["column"],
+  "jsonOutput": [],
+  "markdown": []
+}
